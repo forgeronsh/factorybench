@@ -462,7 +462,13 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
                 }
                 copy_dir(&ov.join("."), c)?;
             } else {
+                // As SWE-bench does: the files the hidden patch touches go back to the base
+                // before it applies, so an agent that edited the same test file cannot block it.
                 let p = ov.to_string_lossy().to_string();
+                let text = std::fs::read_to_string(ov).unwrap_or_default();
+                for f in text.lines().filter_map(|l| l.strip_prefix("--- a/")) {
+                    drop(git(c, &["checkout", &head, "--", f]));
+                }
                 git(c, &["apply", &p])?;
             }
             check_dir = c.clone();

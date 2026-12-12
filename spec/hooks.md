@@ -67,15 +67,17 @@ attention. The harness, never the agent, calls the hooks.
 - **E4** The harness keeps `hooks.jsonl` in the out dir, one line per (event, hook) with
   `ok`, `error`. Rerunning delivery (`loopless deliver OUT`) skips lines already `ok`:
   at-least-once delivery, effectively-once effects.
-- **E5** A hook failure is a warning (`hook_failed`) in the report flags, never a change of
-  outcome (A12). A hook cannot change the session's result.
+- **E5** A hook failure is written to `hooks.jsonl` (`ok: false`, the error) and never changes the
+  outcome (A12). It is not in the report, which is already written (E6).
 - **E6** Hooks run after the report is written; they cannot alter it.
 - **E7** `comment` posts exactly `payload.message` (no rewriting, no summary). When it is null
   the harness posts a one-line fixed text from the report (kind, check, duration): no model call.
 
 ## Evaluation (honest)
 
-Measured on the mock: see the PR report. What is not proven: that real agents' final messages
+Measured: see `notes/loopless.md` (4 Sonnet runs on ts-05, tracker states from the harness match the ones agents wrote, instruction cost ~190 tokens of text, total tokens equal within noise). What is not proven: that real agents' final messages
 make good activity text without a template (V2 had one template per event; this contract drops
 them and relies on the method asking for a good last message), and whether a `blocked_exit`
 signal is followed by real agents.
+
+`session.started` is delivered before the agent runs (the item goes `active` while work happens); the other events after the report is written.

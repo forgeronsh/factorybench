@@ -9,6 +9,7 @@ its reports. The session report is the real standard; everything else feeds it o
 | --- | --- | --- | --- |
 | Work item | `loopless.item/0` | [item.md](item.md) | [schema/item.schema.json](schema/item.schema.json) |
 | Session report | `loopless.session/0` | [session-report.md](session-report.md), [metrics.md](metrics.md) | [schema/session.schema.json](schema/session.schema.json) |
+| Hook event | `loopless.hook/0` | [hooks.md](hooks.md) | [schema/hook.schema.json](schema/hook.schema.json) |
 | Event line (optional) | `loopless.event/0` | written with the harness contract | [schema/event.schema.json](schema/event.schema.json) |
 | Bench cell | `loopless.cell/0` | [bench-contract.md](bench-contract.md) | [schema/cell.schema.json](schema/cell.schema.json) |
 | Rules beyond JSON Schema | R1 to R9, C1 to C5 | [rules.md](rules.md) | |
