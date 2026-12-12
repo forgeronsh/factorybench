@@ -58,6 +58,9 @@ pub struct RunOpts {
     pub blocked_exit: Option<i64>,
     pub close_on_pass: bool,
     pub clean_env: bool,
+    /// Plugins whose hooks get the events after the session, and the home they live in.
+    pub plugins: Vec<String>,
+    pub home: Option<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -315,7 +318,10 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
             }
         }
     }
-    for (k, _) in std::env::vars().filter(|(k, _)| k.starts_with("LOOPLESS_")) {
+    // `LOOPLESS_PREV_*` (the run this one follows, set by `loopless start --after`) passes through.
+    for (k, _) in std::env::vars()
+        .filter(|(k, _)| k.starts_with("LOOPLESS_") && !k.starts_with("LOOPLESS_PREV_"))
+    {
         cmd.env_remove(k);
     }
     cmd.env("LOOPLESS_ITEM", run_dir_abs.join("item.json"))
@@ -361,6 +367,14 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
             Some(s) => break s,
             None => {
                 let now = t0.elapsed();
+                // A pilot asks for a stop by creating `<out>/stop`: same kill as a timeout, but
+                // the session is recorded as killed.
+                if o.out.join("stop").exists() {
+                    kill_group(pgid, rustix::process::Signal::TERM);
+                    std::thread::sleep(Duration::from_millis(500));
+                    kill_group(pgid, rustix::process::Signal::KILL);
+                    break child.wait()?;
+                }
                 if timeout.is_some_and(|t| now >= t) {
                     timed_out = true;
                     kill_group(pgid, rustix::process::Signal::TERM);
@@ -637,6 +651,11 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
             check_result == "pass",
         );
         drop(hooks::deliver(&o.out, b, &defs));
+    }
+    if !o.plugins.is_empty()
+        && let Some(h) = &o.home
+    {
+        super::plugin::deliver_all(h, &o.out, &o.plugins);
     }
     Ok(RunOutcome {
         report,

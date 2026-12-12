@@ -1,0 +1,97 @@
+# Pilot playbook
+
+For an agent (or a person) that drives loopless and has nothing but this CLI. It never runs the
+coding agents itself: it starts runs, reads what they say, and decides what comes next.
+
+Every command prints one short JSON object (except `runs`, `tail` and `result`), never more than
+a few hundred characters, so following a run costs the pilot's context almost nothing.
+
+## Setup (once)
+
+`$LOOPLESS_HOME` (default `~/.loopless`) holds:
+
+- `items/<id>.json`: items (`spec/item.md`). An id given to `start` is looked up here, or is a path.
+- `agents.toml`: named agents, `[agents.NAME]` with `argv` (the command) and optional `usage`,
+  `stdin`, `check`, `overlay`, `repo`, `workspace`, `timeout`, `budget_usd`, `max_turns`,
+  `blocked_exit`. The options are those of `loopless run`.
+- `config.toml` (optional): `source = "NAME"` (default item source, else `file`) and
+  `plugins = [...]` (plugins whose hooks get every run's events). See `docs/plugins.md`.
+- `runs/<run>/`: one folder per run, written by loopless.
+
+`examples/pilot/setup.sh` makes a ready home with a small bug and a coder and a reviewer.
+
+## The loop
+
+```sh
+loopless start ITEM --agent coder            # -> {"run":"slug-1.coder.1","state":"running",...}
+loopless wait slug-1.coder.1 --timeout 600   # blocks, then prints the status
+loopless status slug-1.coder.1               # the same, without blocking
+loopless tail slug-1.coder.1 -n 10           # what the agent is doing, one line each
+loopless result slug-1.coder.1               # its final message, verbatim
+loopless start ITEM --agent reviewer --after slug-1.coder.1
+loopless stop slug-1.coder.1                 # kills the agent; the session is recorded as killed
+loopless runs                                # all runs (--json for a machine)
+```
+
+`start` returns at once. It exits 0 when the run started, 3 when the item is refused (not valid
+or not ready: it needs a real intention, a criterion and a proof), 2 for any other error (unknown
+item, agent or plugin), with the reason on stderr.
+
+## Reading a status
+
+```json
+{"run":"slug-1.coder.1","item":"slug-1","agent":"coder","after":null,"state":"done",
+ "elapsed_s":42.1,"check":"pass","exit_kind":"done","change":{"files":1,"insertions":9,"deletions":2},
+ "usage":{"tokens_in":14,"tokens_out":1926,"cost_usd":0.2},"conclusion":"...","report":"<path>"}
+```
+
+`state` is one of:
+
+| state | meaning | what to do |
+| --- | --- | --- |
+| `running` | the agent is working (`elapsed_s` counts) | wait, or tail |
+| `done` | exit 0 and the check passed (or there was none) | post `result`, start the reviewer |
+| `unproven` | the agent said it was done but the check failed | read `conclusion`, restart or escalate |
+| `blocked` | the agent exited with the item's `blocked_exit` code | a person must decide |
+| `failed` | error, timeout, budget or killed | read `tail`, then restart once, not in a loop |
+| `crashed` | loopless itself died; `detail` has the last error line | report it, do not retry blindly |
+| `stopped` | you stopped it before it wrote a report | start again if still wanted |
+
+`wait` exits 0 for `done`, 5 when `--timeout` ended and the run is still running, 1 for any other end.
+With plugins configured, `wait` also waits for their hooks and shows `"hooks"` (delivered or failed).
+
+## Chaining a coder then a reviewer
+
+`--after RUN` sets `$LOOPLESS_PREV_DIR` for the new agent: the folder of the earlier run, with
+its `diff.patch`, `report.json` and `stdout.raw`. The reviewer's workspace is a fresh checkout
+of the item, so a reviewer agent applies the patch first (`examples/agents/review.sh` does).
+
+## Rules for a pilot
+
+- Start, then wait. Do not poll `tail` in a loop: one `wait --timeout` per check-in is enough.
+- One restart per failure kind. A second `failed` goes to a person.
+- Post `result` as the activity of the item as it is. Do not rewrite it, and do not trust a run
+  that says done: `state` and `check` are the evidence, the message is not.
+- Budget is per agent (`budget_usd`, `max_turns`, `timeout` in `agents.toml`). Set them: an
+  unattended agent on a machine with all access is the main risk.
+- Nothing here writes to a tracker. A pilot that reports to Linear does it itself from `status`
+  and `result`, or a plugin does it from hooks.
+
+## Where the agent runs
+
+`argv` is any command, so the first agent is local `claude -p` (`examples/agents/claude.sh`),
+which works today. Cloud sessions are the next agent, not a change of loopless. What exists:
+
+- Claude Code on the web runs a session in an Anthropic-managed container on a repository. Per
+  community guides it is started from the CLI by prefixing a prompt with `&`, or with
+  `claude --remote "task"`, and followed with `/tasks`; `claude --teleport ID` brings it back
+  (see [habr](https://habr.com/en/articles/986590),
+  [claudelog](https://www.claudelog.com/faqs/how-to-use-claude-code-remotely/),
+  [hackernoon](https://hackernoon.com/claude-code-launches-teleport-workflow-start-anywhere-continue-everywhere)).
+  These are not official docs: check `claude --help` before relying on a flag.
+- Their result is a branch (and often a PR), not a stdout stream: the usage and the final message
+  would have to come from the web session, so the report would have `null` metrics (never 0).
+- Not proven: no cloud session was started through loopless. The honest design is an agent
+  command that starts the session, waits for it, prints the final message on stdout and exits
+  with its status, so loopless still observes the workspace only if the session pushes to the
+  item's repository and the agent fetches it.

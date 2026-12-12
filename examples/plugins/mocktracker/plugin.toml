@@ -1,0 +1,12 @@
+# A plugin is a folder with this manifest and any executable. This one is a tracker made of
+# files, to try the interface without any external system (docs/plugins.md).
+name = "mocktracker"
+protocol = 0
+exec = ["sh", "mocktracker.sh"]
+
+# Present: the plugin answers `source get ID` (an item on stdout).
+[source]
+
+# The events it wants. Empty `on` would mean all of them.
+[hooks]
+on = ["session.started", "work.done", "work.unproven", "work.blocked", "work.failed"]
