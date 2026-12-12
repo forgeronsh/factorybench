@@ -38,6 +38,11 @@ loopless bench run -c evals/smoke.toml     # the benchmark, one cell, a few doll
 loopless bench baseline runs/smoke         # calibration constants (medians) of a run
 ```
 
+To drive it from another agent (or a script) instead of a terminal: `loopless start ITEM --agent
+NAME` returns at once, then `wait`, `status`, `tail`, `result`, `stop`, `runs`, with one short
+JSON object each. See the [pilot playbook](docs/pilot.md). An outside system (a tracker) joins as a
+[plugin](docs/plugins.md) that gives items and receives events, not as code in the core.
+
 ## About
 
 `loopless bench` evaluates **agent methods** (the instructions given to an author, a coder, a reviewer), not models. It answers: is method B better than method A, on which objective, on which kind of task, and by how much beyond the noise. It does not rank models by itself, but the same tasks can be run with different models for a model-choice score.

@@ -12,6 +12,8 @@ pub mod extract;
 pub mod harness;
 pub mod hooks;
 pub mod item;
+pub mod pilot;
+pub mod plugin;
 pub mod rules;
 pub mod schema;
 pub mod stage;

@@ -79,6 +79,8 @@ pub fn demo(dir: Option<PathBuf>) -> Result<()> {
             blocked_exit: Some(75),
             close_on_pass: true,
             clean_env: false,
+            plugins: Vec::new(),
+            home: None,
         };
         println!("\n{} {}", st.bold(name), st.dim(what));
         let r = run(&o)?;

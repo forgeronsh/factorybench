@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 use loopless::loopless::backend::Files;
 use loopless::loopless::harness::{Mode, RunOpts, run};
-use loopless::loopless::{hooks, item, schema, summary};
+use loopless::loopless::{hooks, item, pilot, plugin, schema, summary};
 use serde_json::{Value, json};
 
 #[derive(Parser)]
@@ -16,6 +16,9 @@ use serde_json::{Value, json};
     about = "Run any agent on one work item, observe from outside, write a session report."
 )]
 struct Cli {
+    /// Where a pilot keeps items, agents and runs (default `$LOOPLESS_HOME`, else `~/.loopless`).
+    #[arg(long, global = true)]
+    home: Option<PathBuf>,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -70,6 +73,12 @@ struct RunArgs {
     close_on_pass: bool,
     #[arg(long)]
     clean_env: bool,
+    /// Where the item comes from: `file` (default, or `source` of `<home>/config.toml`) or a plugin.
+    #[arg(long)]
+    source: Option<String>,
+    /// A plugin whose hooks receive the events (repeatable).
+    #[arg(long = "plugin")]
+    plugins: Vec<String>,
     /// Print the session report as JSON instead of the short summary.
     #[arg(long)]
     json: bool,
@@ -81,6 +90,50 @@ struct RunArgs {
 enum Cmd {
     /// Run an agent command on an item. The agent command goes after `--`.
     Run(Box<RunArgs>),
+    /// Start a run in the background and return at once. For a pilot: see docs/pilot.md.
+    Start {
+        /// An item file, or an id of `<home>/items/<id>.json`.
+        item: String,
+        /// A named agent of `<home>/agents.toml`.
+        #[arg(long)]
+        agent: String,
+        /// A run this one follows (a reviewer after a coder): its folder is `$LOOPLESS_PREV_DIR`.
+        #[arg(long)]
+        after: Option<String>,
+        /// Where the item comes from: `file` (default, or `source` of `<home>/config.toml`) or a plugin.
+        #[arg(long)]
+        source: Option<String>,
+    },
+    /// Call a command of a plugin: `loopless plugin NAME -- ARGS`.
+    Plugin {
+        name: String,
+        #[arg(last = true)]
+        args: Vec<String>,
+    },
+    /// List the runs of the home, oldest first.
+    Runs {
+        #[arg(long)]
+        json: bool,
+    },
+    /// The state of a run as one short JSON object.
+    Status { run: String },
+    /// Wait for a run to end, then print its status. Exit 0 done, 1 any other end, 5 still running.
+    Wait {
+        run: String,
+        /// Seconds to wait at most.
+        #[arg(long)]
+        timeout: Option<f64>,
+    },
+    /// The last things the agent did, one short line each.
+    Tail {
+        run: String,
+        #[arg(short, default_value_t = 15)]
+        n: usize,
+    },
+    /// Stop a running agent: the session is recorded as killed.
+    Stop { run: String },
+    /// The final message of a finished run, verbatim.
+    Result { run: String },
     /// Check a JSON file against its schema (picked from its `schema` field) and the named rules.
     Validate { file: PathBuf },
     /// Check an item and print its gate.
@@ -133,8 +186,96 @@ async fn bench(c: loopless::cli::Command) -> anyhow::Result<ExitCode> {
     Ok(code)
 }
 
+fn pilot_cmd(home: PathBuf, cmd: Cmd) -> anyhow::Result<ExitCode> {
+    let code = match cmd {
+        Cmd::Start {
+            item,
+            agent,
+            after,
+            source,
+        } => pilot::start(&home, &item, &agent, after.as_deref(), source.as_deref())?,
+        Cmd::Runs { json } => {
+            let all = pilot::runs(&home)?;
+            if json {
+                println!("{}", Value::Array(all));
+            } else {
+                for r in &all {
+                    println!(
+                        "{:<34} {:<9} {:<9} {}",
+                        r["run"].as_str().unwrap_or(""),
+                        r["state"].as_str().unwrap_or(""),
+                        r["agent"].as_str().unwrap_or(""),
+                        r["item"].as_str().unwrap_or("")
+                    );
+                }
+            }
+            0
+        }
+        Cmd::Status { run } => {
+            println!("{}", pilot::status(&home, &run)?);
+            0
+        }
+        Cmd::Wait { run, timeout } => {
+            let s = pilot::wait(&home, &run, timeout)?;
+            println!("{s}");
+            pilot::exit_of(&s)
+        }
+        Cmd::Tail { run, n } => {
+            for l in pilot::tail(&home, &run, n)? {
+                println!("{l}");
+            }
+            0
+        }
+        Cmd::Stop { run } => {
+            println!("{}", pilot::stop(&home, &run)?);
+            0
+        }
+        Cmd::Result { run } => match pilot::result(&home, &run)? {
+            Some(t) => {
+                println!("{t}");
+                0
+            }
+            None => {
+                eprintln!("loopless: {run} has no final message yet");
+                1
+            }
+        },
+        Cmd::Plugin { name, args } => {
+            let (ok, out, err) = plugin::Plugin::load(&home, &name)?.passthrough(&home, &args)?;
+            print!("{out}");
+            eprint!("{err}");
+            u8::from(!ok)
+        }
+        _ => 2,
+    };
+    Ok(ExitCode::from(code))
+}
+
 async fn real_main() -> anyhow::Result<ExitCode> {
-    match Cli::parse().cmd {
+    let cli = Cli::parse();
+    let home_flag = cli.home.clone();
+    if matches!(
+        cli.cmd,
+        Cmd::Start { .. }
+            | Cmd::Runs { .. }
+            | Cmd::Status { .. }
+            | Cmd::Wait { .. }
+            | Cmd::Tail { .. }
+            | Cmd::Stop { .. }
+            | Cmd::Result { .. }
+            | Cmd::Plugin { .. }
+    ) {
+        return pilot_cmd(pilot::home(cli.home)?, cli.cmd);
+    }
+    match cli.cmd {
+        Cmd::Start { .. }
+        | Cmd::Runs { .. }
+        | Cmd::Status { .. }
+        | Cmd::Wait { .. }
+        | Cmd::Tail { .. }
+        | Cmd::Stop { .. }
+        | Cmd::Result { .. }
+        | Cmd::Plugin { .. } => Ok(ExitCode::from(2)),
         Cmd::Bench(c) => bench(*c).await,
         Cmd::Demo { dir } => {
             loopless::loopless::demo::demo(dir)?;
@@ -207,6 +348,8 @@ async fn real_main() -> anyhow::Result<ExitCode> {
                 blocked_exit,
                 close_on_pass,
                 clean_env,
+                source,
+                plugins,
                 json,
                 agent,
             } = *a;
@@ -214,6 +357,24 @@ async fn real_main() -> anyhow::Result<ExitCode> {
                 .file_stem()
                 .map_or("item".into(), |s| s.to_string_lossy().to_string());
             let out = out.unwrap_or_else(|| PathBuf::from("loopless-out").join(&stem));
+            let home = pilot::home(home_flag)?;
+            let source = match source {
+                Some(s) => s,
+                None => plugin::config(&home)?
+                    .source
+                    .unwrap_or_else(|| "file".into()),
+            };
+            let item = if source == "file" {
+                item
+            } else {
+                // The plugin gives the item: it is written next to the report, as the run's input.
+                let id = item.to_string_lossy().to_string();
+                let doc = plugin::Plugin::load(&home, &source)?.fetch_item(&home, &id)?;
+                std::fs::create_dir_all(&out)?;
+                let f = out.join("source-item.json");
+                std::fs::write(&f, serde_json::to_string_pretty(&doc)?)?;
+                f
+            };
             let o = RunOpts {
                 item_file: item,
                 backend,
@@ -239,6 +400,8 @@ async fn real_main() -> anyhow::Result<ExitCode> {
                 blocked_exit,
                 close_on_pass,
                 clean_env,
+                plugins,
+                home: Some(home),
             };
             let r = run(&o)?;
             if r.code == 0 && json {
