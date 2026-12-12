@@ -322,7 +322,7 @@ impl Config {
     pub fn work_dir(&self) -> PathBuf {
         self.work
             .clone()
-            .unwrap_or_else(|| std::env::temp_dir().join("factorybench").join(&self.name))
+            .unwrap_or_else(|| std::env::temp_dir().join("loopless").join(&self.name))
     }
 
     /// Sessions allowed at once on `model`.

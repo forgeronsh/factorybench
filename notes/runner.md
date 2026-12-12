@@ -46,7 +46,7 @@ nothing here depends on them.
 
 ## Adding an agent (Codex, a script, anything)
 
-Implement `agent::Agent` (`crates/factorybench/src/agent/mod.rs`):
+Implement `agent::Agent` (`crates/loopless/src/agent/mod.rs`):
 
 ```rust
 #[async_trait]

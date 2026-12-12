@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a vulnerability
-    url: https://github.com/forgeronsh/factorybench/security/advisories/new
+    url: https://github.com/forgeronsh/loopless/security/advisories/new
     about: Never in a public issue. Report it privately.

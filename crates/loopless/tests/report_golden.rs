@@ -4,8 +4,8 @@
 
 use std::collections::BTreeMap;
 
-use factorybench::matrix::load_tasks;
-use factorybench::scoring::{RunRow, aggregate};
+use loopless::matrix::load_tasks;
+use loopless::scoring::{RunRow, aggregate};
 
 #[test]
 fn matches_report_py() {

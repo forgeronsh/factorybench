@@ -2,8 +2,8 @@
 //! numbers on the sample of the bench (`results/model-sample/runs.jsonl`).
 
 #![expect(clippy::expect_used, reason = "test helpers outside #[test]")]
-use factorybench::modelscore::{markdown, model_cells};
-use factorybench::scoring::RunRow;
+use loopless::modelscore::{markdown, model_cells};
+use loopless::scoring::RunRow;
 
 const SAMPLE: &str = include_str!("fixtures/model-sample.jsonl");
 const GOLDEN: &str = include_str!("fixtures/model-sample.golden.md");

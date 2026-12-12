@@ -1,4 +1,4 @@
-# Example config for `loopless bench run -c examples/factorybench.toml`. Every key is optional; a flag on
+# Example config for `loopless bench run -c examples/loopless.toml`. Every key is optional; a flag on
 # the command line wins over this file. Relative paths are relative to this file.
 name = "first-comparison"
 agent = "claude"               # claude (claude -p), mock (no model), cloud (untested)

@@ -424,7 +424,7 @@ pub async fn doctor(args: &RunArgs) -> Result<ExitCode> {
     check(
         cfg.bench.program.exists(),
         &format!("the harness {}", cfg.bench.program.display()),
-        "run fb from the factorybench checkout, or give --bench",
+        "run loopless bench from the loopless checkout, or give --bench",
     );
     let hidden = crate::isolation::hidden_pack(&cfg);
     check(
@@ -440,7 +440,7 @@ pub async fn doctor(args: &RunArgs) -> Result<ExitCode> {
     check(
         cfg.tasks_dir.exists(),
         &format!("tasks in {}", cfg.tasks_dir.display()),
-        "run fb from the factorybench checkout",
+        "run loopless bench from the loopless checkout",
     );
     if args.probe && bad.get() == 0 {
         let out = tokio::process::Command::new(&cfg.claude.binary)
