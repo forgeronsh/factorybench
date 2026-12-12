@@ -1,0 +1,29 @@
+{
+  "schema": "loopless.item/0",
+  "id": "TASK-7",
+  "title": "Invoice prices lost their format",
+  "intention": "Since the refactor of format_price (src/price.py) the invoice page shows \"EUR 1234.5\" instead of \"1,234.50 EUR\". Restore the previous display, negative amounts included.",
+  "acceptance": [
+    {
+      "id": "thousands",
+      "text": "Thousands are separated by a comma.",
+      "proof": {
+        "observe": "format_price(123450) shows 1,234.50 EUR"
+      }
+    },
+    {
+      "id": "negative",
+      "text": "Negative amounts keep the sign in front.",
+      "proof": {
+        "observe": "format_price(-5) shows -0.05 EUR"
+      }
+    }
+  ],
+  "repo": {
+    "url": "/srv/git/shop",
+    "base": "5fb179d51384301ffb66b48e213863a27cadd1ff"
+  },
+  "labels": [
+    "defect"
+  ]
+}

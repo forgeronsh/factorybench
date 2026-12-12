@@ -256,6 +256,60 @@ pub fn report_cmd(cmd: ReportCmd) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// The bench as a consumer of `loopless.session/0`: every session report of the run is checked
+/// against the contract, and each cell's tokens, seconds, tool calls and cost are derived from
+/// the reports only and compared with what the engine wrote. Exit 1 on any difference.
+pub fn sessions_cmd(run_dir: &Path, reviewer: &str) -> Result<ExitCode> {
+    use crate::config::TokenBasis;
+    use crate::loopless::consume;
+    let store = Store::open(run_dir)?;
+    let (results, _) = store.load_results()?;
+    let (mut bad, mut cells, mut sessions) = (0, 0, 0);
+    for (id, r) in &results {
+        let Some(row) = &r.row else { continue };
+        let loaded = match consume::load_cell(&store.cell_dir(id)) {
+            Ok(l) => l,
+            Err(e) => {
+                println!("{id}: INVALID {e:#}");
+                bad += 1;
+                continue;
+            }
+        };
+        if loaded.is_empty() {
+            println!("{id}: no session reports");
+            continue;
+        }
+        cells += 1;
+        sessions += loaded.len();
+        let d = consume::derive(&loaded, reviewer, TokenBasis::Billable);
+        let near = |a: Option<f64>, b: f64| a.is_none_or(|a| (a - b).abs() < 1e-3);
+        let ok = near(d.tokens, row.tokens)
+            && near(d.review_tokens, row.review_tokens)
+            && near(d.tool_calls, row.tool_calls)
+            && near(d.cost_usd, row.cost_usd)
+            && (d.seconds - row.seconds).abs() < 0.01 * loaded.len() as f64
+            && d.timed_out == r.timed_out;
+        println!(
+            "{id}: {} sessions, tokens {:?} (row {}), seconds {:.2} (row {:.2}), cost {:?} (row {:.4}) {}",
+            loaded.len(),
+            d.tokens,
+            row.tokens,
+            d.seconds,
+            row.seconds,
+            d.cost_usd,
+            row.cost_usd,
+            if ok { "ok" } else { "DIFFERENT" }
+        );
+        bad += i32::from(!ok);
+    }
+    println!("{cells} cells, {sessions} session reports, {bad} problems");
+    Ok(if bad == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
+}
+
 pub fn tasks_cmd(dir: &Path) -> Result<ExitCode> {
     for t in matrix::load_tasks(dir)? {
         println!("{:<44} tier {} {}", t.id, t.tier, t.lang);

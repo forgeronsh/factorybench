@@ -1,0 +1,18 @@
+{
+  "schema": "loopless.run/0",
+  "item": "item.json",
+  "workspace": {
+    "mode": "shallow",
+    "dir": "/tmp/c1/ws"
+  },
+  "agent": {
+    "command": [
+      "my-agent"
+    ]
+  },
+  "check": {
+    "command": "pytest -q",
+    "overlay": "/tmp/c1/ws/.hidden/tests"
+  },
+  "out": "/tmp/c1/out"
+}

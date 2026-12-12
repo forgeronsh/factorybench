@@ -1,0 +1,110 @@
+{
+  "schema": "loopless.session/0",
+  "run": {
+    "id": "s-20261212-0002",
+    "started": "2026-12-12T10:00:00.000Z",
+    "ended": "2026-12-12T10:02:50.100Z",
+    "duration_s": 170.1
+  },
+  "item": {
+    "id": "FB-112",
+    "title": "Parse durations with a unit suffix",
+    "digest": "sha256:4cda33485a96b0dd61d897afe70d3d3e168cbec28009d70c8c14a51f6c053dc6"
+  },
+  "harness": {
+    "name": "loopless",
+    "version": "0.1.0"
+  },
+  "agent": {
+    "name": "claude-code",
+    "model": "claude-sonnet-4-6",
+    "command_digest": "sha256:cf6e8d18af88739d6ff6e890532f22cf227f204dba02449f9cd1e85b399d671f",
+    "adapter": "claude-stream-json/1"
+  },
+  "workspace": {
+    "mode": "full",
+    "prep_s": 0.935,
+    "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+    "commits_at_start": 371
+  },
+  "phases": {
+    "orient": {
+      "start_s": 0,
+      "dur_s": 22.0,
+      "source": "observed"
+    },
+    "change": {
+      "start_s": 22.0,
+      "dur_s": 118.5,
+      "source": "observed"
+    },
+    "settle": {
+      "start_s": 140.5,
+      "dur_s": 10.75,
+      "source": "observed"
+    },
+    "check": {
+      "start_s": 151.6,
+      "dur_s": 18.4,
+      "source": "observed"
+    }
+  },
+  "outcome": {
+    "exit_code": 0,
+    "exit_kind": "done",
+    "item_closed": null,
+    "check": {
+      "result": "fail",
+      "exit_code": 101
+    },
+    "change": {
+      "tree_start": "ecc99adaea362eff876a2051a3233b1a19ccd75d",
+      "tree_end": "081b3bbbc244693f20cf87f9de45db666faa4dc8",
+      "files": 1,
+      "insertions": 12,
+      "deletions": 2,
+      "commits": 0
+    }
+  },
+  "usage": {
+    "tokens_in": {
+      "value": 412,
+      "source": "reported"
+    },
+    "tokens_out": {
+      "value": 9310,
+      "source": "reported"
+    },
+    "cache_read": {
+      "value": 512000,
+      "source": "reported"
+    },
+    "cache_write": {
+      "value": 38400,
+      "source": "reported"
+    },
+    "cost_usd": {
+      "value": 0.4812,
+      "source": "reported"
+    },
+    "turns": {
+      "value": 23,
+      "source": "reported"
+    },
+    "tool_calls": {
+      "value": 31,
+      "source": "reported"
+    }
+  },
+  "limits": {
+    "timeout_s": 1800,
+    "budget_usd": 2.0,
+    "max_turns": 60
+  },
+  "flags": {
+    "claimed_done_check_failed": false,
+    "leak_check": "clean",
+    "workspace_overlap": false,
+    "warnings": []
+  }
+}

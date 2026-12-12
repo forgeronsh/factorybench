@@ -31,6 +31,13 @@ pub enum Command {
     Resume(ResumeCmd),
     /// Print the results of a run, and write report.md and report.json next to it.
     Report(ReportCmd),
+    /// Check the session reports of a run and derive the cells' numbers from them alone.
+    Sessions {
+        run_dir: PathBuf,
+        /// Role name of the reviewer sessions.
+        #[arg(long, default_value = "reviewer")]
+        reviewer: String,
+    },
     /// List the tasks of the bench.
     Tasks {
         #[arg(long, default_value = "tasks")]

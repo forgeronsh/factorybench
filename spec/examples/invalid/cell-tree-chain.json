@@ -1,0 +1,361 @@
+{
+  "schema": "loopless.cell/0",
+  "id": "rust-durations__nanofactory__sonnet__r1",
+  "cell": {
+    "task": "rust-durations",
+    "method": "nanofactory",
+    "model": "sonnet",
+    "run": 1
+  },
+  "task": {
+    "tier": 2,
+    "lang": "rust"
+  },
+  "token_basis": "billable",
+  "reviewer_role": "reviewer",
+  "sessions": [
+    {
+      "role": "author",
+      "round": 1,
+      "review_verdict": null,
+      "report": {
+        "schema": "loopless.session/0",
+        "run": {
+          "id": "s-cell-1",
+          "started": "2026-12-12T10:00:00.000Z",
+          "ended": "2026-12-12T10:00:30.100Z",
+          "duration_s": 30.1
+        },
+        "item": {
+          "id": "FB-112",
+          "title": "Parse durations with a unit suffix",
+          "digest": "sha256:4cda33485a96b0dd61d897afe70d3d3e168cbec28009d70c8c14a51f6c053dc6"
+        },
+        "harness": {
+          "name": "loopless",
+          "version": "0.1.0"
+        },
+        "agent": {
+          "name": "claude-code",
+          "model": "claude-sonnet-4-6",
+          "command_digest": "sha256:cf6e8d18af88739d6ff6e890532f22cf227f204dba02449f9cd1e85b399d671f",
+          "adapter": "claude-stream-json/1"
+        },
+        "workspace": {
+          "mode": "worktree",
+          "prep_s": 0.015,
+          "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+          "commits_at_start": 371
+        },
+        "phases": {
+          "orient": {
+            "start_s": 0,
+            "dur_s": 30.0,
+            "source": "observed"
+          },
+          "change": null,
+          "settle": null,
+          "check": null
+        },
+        "outcome": {
+          "exit_code": 0,
+          "exit_kind": "done",
+          "item_closed": null,
+          "check": {
+            "result": "none",
+            "exit_code": null
+          },
+          "change": {
+            "tree_start": "ecc99adaea362eff876a2051a3233b1a19ccd75d",
+            "tree_end": "ecc99adaea362eff876a2051a3233b1a19ccd75d",
+            "files": 0,
+            "insertions": 0,
+            "deletions": 0,
+            "commits": 0
+          }
+        },
+        "usage": {
+          "tokens_in": {
+            "value": 300,
+            "source": "reported"
+          },
+          "tokens_out": {
+            "value": 1500,
+            "source": "reported"
+          },
+          "cache_read": {
+            "value": 40000,
+            "source": "reported"
+          },
+          "cache_write": {
+            "value": 9000,
+            "source": "reported"
+          },
+          "cost_usd": {
+            "value": 0.05,
+            "source": "reported"
+          },
+          "turns": {
+            "value": 4,
+            "source": "reported"
+          },
+          "tool_calls": {
+            "value": 6,
+            "source": "reported"
+          }
+        },
+        "limits": {
+          "timeout_s": 1800,
+          "budget_usd": 2.0,
+          "max_turns": 60
+        },
+        "flags": {
+          "claimed_done_check_failed": false,
+          "leak_check": "clean",
+          "workspace_overlap": false,
+          "warnings": []
+        }
+      }
+    },
+    {
+      "role": "coder",
+      "round": 1,
+      "review_verdict": null,
+      "report": {
+        "schema": "loopless.session/0",
+        "run": {
+          "id": "s-cell-2",
+          "started": "2026-12-12T10:00:31.100Z",
+          "ended": "2026-12-12T10:02:25.100Z",
+          "duration_s": 114.0
+        },
+        "item": {
+          "id": "FB-112",
+          "title": "Parse durations with a unit suffix",
+          "digest": "sha256:4cda33485a96b0dd61d897afe70d3d3e168cbec28009d70c8c14a51f6c053dc6"
+        },
+        "harness": {
+          "name": "loopless",
+          "version": "0.1.0"
+        },
+        "agent": {
+          "name": "claude-code",
+          "model": "claude-sonnet-4-6",
+          "command_digest": "sha256:cf6e8d18af88739d6ff6e890532f22cf227f204dba02449f9cd1e85b399d671f",
+          "adapter": "claude-stream-json/1"
+        },
+        "workspace": {
+          "mode": "worktree",
+          "prep_s": 0.015,
+          "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+          "commits_at_start": 371
+        },
+        "phases": {
+          "orient": {
+            "start_s": 0,
+            "dur_s": 18.4,
+            "source": "observed"
+          },
+          "change": {
+            "start_s": 18.4,
+            "dur_s": 76.8,
+            "source": "observed"
+          },
+          "settle": {
+            "start_s": 95.2,
+            "dur_s": 5.8,
+            "source": "observed"
+          },
+          "check": {
+            "start_s": 101.3,
+            "dur_s": 12.6,
+            "source": "observed"
+          }
+        },
+        "outcome": {
+          "exit_code": 0,
+          "exit_kind": "done",
+          "item_closed": null,
+          "check": {
+            "result": "pass",
+            "exit_code": 0
+          },
+          "change": {
+            "tree_start": "ecc99adaea362eff876a2051a3233b1a19ccd75d",
+            "tree_end": "4554b104fd2cbf365f3ff1db3a516d6fe2c8e968",
+            "files": 3,
+            "insertions": 48,
+            "deletions": 7,
+            "commits": 1
+          }
+        },
+        "usage": {
+          "tokens_in": {
+            "value": 412,
+            "source": "reported"
+          },
+          "tokens_out": {
+            "value": 9310,
+            "source": "reported"
+          },
+          "cache_read": {
+            "value": 512000,
+            "source": "reported"
+          },
+          "cache_write": {
+            "value": 38400,
+            "source": "reported"
+          },
+          "cost_usd": {
+            "value": 0.4812,
+            "source": "reported"
+          },
+          "turns": {
+            "value": 23,
+            "source": "reported"
+          },
+          "tool_calls": {
+            "value": 31,
+            "source": "reported"
+          }
+        },
+        "limits": {
+          "timeout_s": 1800,
+          "budget_usd": 2.0,
+          "max_turns": 60
+        },
+        "flags": {
+          "claimed_done_check_failed": false,
+          "leak_check": "clean",
+          "workspace_overlap": false,
+          "warnings": []
+        }
+      }
+    },
+    {
+      "role": "reviewer",
+      "round": 1,
+      "review_verdict": "valid",
+      "report": {
+        "schema": "loopless.session/0",
+        "run": {
+          "id": "s-cell-3",
+          "started": "2026-12-12T10:02:26.100Z",
+          "ended": "2026-12-12T10:02:56.200Z",
+          "duration_s": 30.1
+        },
+        "item": {
+          "id": "FB-112",
+          "title": "Parse durations with a unit suffix",
+          "digest": "sha256:4cda33485a96b0dd61d897afe70d3d3e168cbec28009d70c8c14a51f6c053dc6"
+        },
+        "harness": {
+          "name": "loopless",
+          "version": "0.1.0"
+        },
+        "agent": {
+          "name": "claude-code",
+          "model": "claude-sonnet-4-6",
+          "command_digest": "sha256:cf6e8d18af88739d6ff6e890532f22cf227f204dba02449f9cd1e85b399d671f",
+          "adapter": "claude-stream-json/1"
+        },
+        "workspace": {
+          "mode": "worktree",
+          "prep_s": 0.015,
+          "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+          "commits_at_start": 371
+        },
+        "phases": {
+          "orient": {
+            "start_s": 0,
+            "dur_s": 30.0,
+            "source": "observed"
+          },
+          "change": null,
+          "settle": null,
+          "check": null
+        },
+        "outcome": {
+          "exit_code": 0,
+          "exit_kind": "done",
+          "item_closed": null,
+          "check": {
+            "result": "none",
+            "exit_code": null
+          },
+          "change": {
+            "tree_start": "8baf1a8505b71286dc5ae8e3d10fc8de1aa368ca",
+            "tree_end": "8baf1a8505b71286dc5ae8e3d10fc8de1aa368ca",
+            "files": 0,
+            "insertions": 0,
+            "deletions": 0,
+            "commits": 0
+          }
+        },
+        "usage": {
+          "tokens_in": {
+            "value": 200,
+            "source": "reported"
+          },
+          "tokens_out": {
+            "value": 800,
+            "source": "reported"
+          },
+          "cache_read": {
+            "value": 40000,
+            "source": "reported"
+          },
+          "cache_write": {
+            "value": 15000,
+            "source": "reported"
+          },
+          "cost_usd": {
+            "value": 0.05,
+            "source": "reported"
+          },
+          "turns": {
+            "value": 4,
+            "source": "reported"
+          },
+          "tool_calls": {
+            "value": 6,
+            "source": "reported"
+          }
+        },
+        "limits": {
+          "timeout_s": 1800,
+          "budget_usd": 2.0,
+          "max_turns": 60
+        },
+        "flags": {
+          "claimed_done_check_failed": false,
+          "leak_check": "clean",
+          "workspace_overlap": false,
+          "warnings": []
+        }
+      }
+    }
+  ],
+  "verdict": "pass",
+  "hidden": {
+    "pass": true,
+    "tail": "test result: ok. 7 passed; 0 failed",
+    "files_changed": 3,
+    "lines": 55,
+    "tests_touched": 1,
+    "out_of_scope_files": []
+  },
+  "comment_words": 84,
+  "attempts": 1,
+  "error": null,
+  "started": "2026-12-12T10:00:00.000Z",
+  "wall_s": 251.4,
+  "scores": {
+    "success": 10.0,
+    "cost": 8.155248945,
+    "speed": 3.598499591,
+    "scope": 10.0,
+    "messages": 7.642292899,
+    "review": 10.0
+  }
+}

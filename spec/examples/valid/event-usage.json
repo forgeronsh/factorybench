@@ -1,0 +1,37 @@
+{
+  "schema": "loopless.event/0",
+  "kind": "usage",
+  "source": "claude-stream-json/1",
+  "t": 212.3,
+  "line": 88,
+  "usage": {
+    "tokens_in": {
+      "value": 1840,
+      "source": "reported"
+    },
+    "tokens_out": {
+      "value": 9120,
+      "source": "reported"
+    },
+    "cache_read": {
+      "value": 402000,
+      "source": "reported"
+    },
+    "cache_write": {
+      "value": 61200,
+      "source": "reported"
+    },
+    "cost_usd": {
+      "value": 0.93,
+      "source": "reported"
+    },
+    "turns": {
+      "value": 31,
+      "source": "reported"
+    },
+    "tool_calls": {
+      "value": 27,
+      "source": "reported"
+    }
+  }
+}

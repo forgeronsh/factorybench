@@ -21,6 +21,18 @@
   <a href="SECURITY.md">Security</a>
 </p>
 
+## The harness: `loopless`
+
+The same repository holds a small harness, `loopless`, that runs any agent command on one standard
+work item, watches from outside (clock, repository, a closing check) and writes a structured
+session report. The agent is never asked to report or to update a tracker; a backend subscribes to
+events with hooks. `fb` reads the same report. Contracts, schemas and examples: [`spec/`](spec/README.md).
+Design, trial and what is not proven: [`notes/loopless.md`](notes/loopless.md).
+
+```sh
+cargo run --bin loopless -- run item.json --repo . --check 'cargo test' -- <agent command>
+```
+
 ## About
 
 factorybench evaluates **agent methods** (the instructions given to an author, a coder, a reviewer), not models. It answers: is method B better than method A, on which objective, on which kind of task, and by how much beyond the noise. It does not rank models by itself, but the same tasks can be run with different models for a model-choice score.

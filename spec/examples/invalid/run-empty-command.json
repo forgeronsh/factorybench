@@ -1,0 +1,8 @@
+{
+  "schema": "loopless.run/0",
+  "item": "item.json",
+  "agent": {
+    "command": []
+  },
+  "out": "out"
+}

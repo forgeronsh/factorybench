@@ -1,0 +1,13 @@
+{
+  "schema": "loopless.hook/0",
+  "event_id": "d9c747b38f8ee8b4",
+  "kind": "work.done",
+  "at": "2026-12-12T12:00:00Z",
+  "run": "r1",
+  "item": "ts-01",
+  "payload": {
+    "message": null,
+    "report": null,
+    "status": "done"
+  }
+}

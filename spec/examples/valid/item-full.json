@@ -1,0 +1,51 @@
+{
+  "schema": "loopless.item/0",
+  "id": "ts-05-ufo-base-segment-boundary",
+  "title": "withoutBase strips a base that is only a prefix of the first path segment",
+  "intention": "withoutBase(\"/admin-dashboard\", \"/admin/\") returns \"/-dashboard\": the base is detected with a plain string prefix check. A base is a path: it should match only when followed by \"/\", \"?\" or the end of the input.",
+  "acceptance": [
+    {
+      "id": "A1",
+      "text": "withoutBase(\"/admin-dashboard\", \"/admin/\") returns \"/admin-dashboard\".",
+      "proof": {
+        "command": "npx vitest run test/base.test.ts"
+      }
+    },
+    {
+      "id": "A2",
+      "text": "Inputs that do start with the base (/admin, /admin/x, /admin?q) behave as before.",
+      "proof": {
+        "command": "npx vitest run test/join.test.ts test/utilities.test.ts"
+      }
+    },
+    {
+      "id": "A3",
+      "text": "Empty and \"/\" bases and absolute URLs are unchanged.",
+      "proof": {
+        "observe": "withBase(\"https://a.b/c\", \"/admin\") still returns \"https://a.b/c\"."
+      }
+    }
+  ],
+  "repo": {
+    "url": "https://github.com/unjs/ufo.git",
+    "base": "5fb179d51384301ffb66b48e213863a27cadd1ff"
+  },
+  "check": "npx vitest run test/join.test.ts test/utilities.test.ts test/base.test.ts",
+  "refs": [
+    "https://github.com/nuxt/nuxt/issues/33924"
+  ],
+  "labels": [
+    "review:logic"
+  ],
+  "limits": {
+    "timeout_s": 1800,
+    "budget_usd": 5.0,
+    "max_turns": 80
+  },
+  "x": {
+    "factorybench": {
+      "tier": 4,
+      "lang": "typescript"
+    }
+  }
+}

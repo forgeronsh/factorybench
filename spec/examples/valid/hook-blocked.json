@@ -1,0 +1,14 @@
+{
+  "schema": "loopless.hook/0",
+  "event_id": "a7e475ce1fe71a4d",
+  "kind": "work.blocked",
+  "at": "2026-12-12T12:00:00Z",
+  "run": "r1",
+  "item": "ts-01",
+  "payload": {
+    "message": "Need the API key.",
+    "report": null,
+    "exit_kind": "done",
+    "attention": "blocked"
+  }
+}

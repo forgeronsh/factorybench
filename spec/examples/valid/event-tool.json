@@ -1,0 +1,9 @@
+{
+  "schema": "loopless.event/0",
+  "kind": "tool",
+  "source": "claude-stream-json/1",
+  "t": 7.9,
+  "line": 5,
+  "name": "Bash",
+  "detail": "npx vitest run test/base.test.ts"
+}

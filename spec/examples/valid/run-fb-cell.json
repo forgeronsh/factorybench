@@ -1,0 +1,42 @@
+{
+  "schema": "loopless.run/0",
+  "run_id": "ts-05-ufo-base-segment-boundary.raw.sonnet.1",
+  "item": "/tmp/fb/run1/cells/c1/item.json",
+  "repo": "/var/cache/factorybench/mirrors/ufo.git",
+  "workspace": {
+    "mode": "shallow",
+    "dir": "/tmp/fb/run1/cells/c1/ws"
+  },
+  "agent": {
+    "command": [
+      "sh",
+      "-c",
+      "claude -p --output-format stream-json --verbose --model sonnet --max-turns 80 --max-budget-usd 5 --permission-mode acceptEdits < /tmp/fb/run1/cells/c1/prompt.md"
+    ],
+    "usage": "claude-stream-json",
+    "env": "clean",
+    "pass": [
+      "ANTHROPIC_API_KEY"
+    ]
+  },
+  "check": {
+    "command": "npx vitest run test/base.test.ts",
+    "overlay": "/srv/factorybench-hidden/ts-05-ufo-base-segment-boundary/test.patch",
+    "timeout_s": 300
+  },
+  "limits": {
+    "timeout_s": 1800,
+    "grace_s": 2,
+    "budget_usd": 5.0,
+    "max_turns": 80
+  },
+  "isolation": "none",
+  "out": "/tmp/fb/run1/cells/c1/out",
+  "x": {
+    "fb": {
+      "method": "raw",
+      "model": "sonnet",
+      "n": 1
+    }
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "schema": "loopless.session/0",
+  "run": {
+    "id": "s-20261212-0005",
+    "started": "2026-12-12T10:00:00.000Z",
+    "ended": "2026-12-12T10:00:45.100Z",
+    "duration_s": 45.1
+  },
+  "item": {
+    "id": "FB-112",
+    "digest": "sha256:4cda33485a96b0dd61d897afe70d3d3e168cbec28009d70c8c14a51f6c053dc6"
+  },
+  "harness": {
+    "name": "loopless",
+    "version": "0.1.0"
+  },
+  "agent": {
+    "name": "custom-script",
+    "model": null,
+    "command_digest": "sha256:fd27358b0def0a1c5b51627432a26c59f12e87ed4866781a9ce7849ab6b41530",
+    "adapter": null
+  },
+  "workspace": {
+    "mode": "worktree",
+    "prep_s": 0.015,
+    "base_sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+    "commits_at_start": 371
+  },
+  "phases": {
+    "orient": {
+      "start_s": 0,
+      "dur_s": 4.2,
+      "source": "observed"
+    },
+    "change": {
+      "start_s": 4.2,
+      "dur_s": 26.7,
+      "source": "observed"
+    },
+    "settle": {
+      "start_s": 30.9,
+      "dur_s": 0.1,
+      "source": "observed"
+    },
+    "check": {
+      "start_s": 31.2,
+      "dur_s": 13.8,
+      "source": "observed"
+    }
+  },
+  "outcome": {
+    "exit_code": 0,
+    "exit_kind": "done",
+    "item_closed": null,
+    "check": {
+      "result": "pass",
+      "exit_code": 0
+    },
+    "change": {
+      "tree_start": "ecc99adaea362eff876a2051a3233b1a19ccd75d",
+      "tree_end": "081b3bbbc244693f20cf87f9de45db666faa4dc8",
+      "files": 3,
+      "insertions": 48,
+      "deletions": 7,
+      "commits": 1
+    }
+  },
+  "usage": {
+    "tokens_in": null,
+    "tokens_out": null,
+    "cache_read": null,
+    "cache_write": null,
+    "cost_usd": null,
+    "turns": null,
+    "tool_calls": null
+  },
+  "limits": {
+    "timeout_s": 900,
+    "budget_usd": null,
+    "max_turns": null
+  },
+  "flags": {
+    "claimed_done_check_failed": false,
+    "leak_check": "not_run",
+    "workspace_overlap": null,
+    "warnings": []
+  }
+}

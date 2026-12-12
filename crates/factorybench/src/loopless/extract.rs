@@ -1,0 +1,156 @@
+//! Usage extractors (`spec/adapters.md`, A2 to A7): a pure function from the agent's stdout
+//! bytes to usage, a claim, and the final message. Unknown is `null`, never 0.
+
+use serde_json::{Value, json};
+
+pub struct Extract {
+    pub usage: Value,
+    /// `ok`, `failed` or `infra`, with a detail. What the agent said about itself: never success.
+    pub claim: Option<(String, String)>,
+    pub final_message: Option<String>,
+    /// Name and version written in `agent.adapter`; `None` for the `none` extractor.
+    pub adapter: Option<&'static str>,
+}
+
+fn metric(value: Option<u64>, source: &str) -> Value {
+    value.map_or(Value::Null, |v| json!({"value": v, "source": source}))
+}
+
+pub fn null_usage() -> Value {
+    json!({
+        "tokens_in": null, "tokens_out": null, "cache_read": null, "cache_write": null,
+        "cost_usd": null, "turns": null, "tool_calls": null
+    })
+}
+
+/// The built-in `none`: no usage. The final message is the tail of stdout, so that any command
+/// that prints its conclusion works.
+pub fn none(stdout: &[u8]) -> Extract {
+    let text = String::from_utf8_lossy(stdout);
+    let t = text.trim();
+    let tail: String = if t.chars().count() > 4000 {
+        t.chars().skip(t.chars().count() - 4000).collect()
+    } else {
+        t.to_string()
+    };
+    Extract {
+        usage: null_usage(),
+        claim: None,
+        final_message: (!tail.is_empty()).then_some(tail),
+        adapter: None,
+    }
+}
+
+/// The built-in `claude-stream-json/1` (`claude -p --output-format stream-json --verbose`).
+pub fn claude_stream_json(stdout: &[u8]) -> Extract {
+    let text = String::from_utf8_lossy(stdout);
+    let mut result: Option<Value> = None;
+    let mut tool_calls = 0u64;
+    let mut per_message: std::collections::BTreeMap<String, [u64; 4]> =
+        std::collections::BTreeMap::new();
+    for line in text.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue; // a truncated last line is fine (A3)
+        };
+        match v.get("type").and_then(Value::as_str) {
+            Some("result") => result = Some(v),
+            Some("assistant") => {
+                let msg = &v["message"];
+                if let Some(blocks) = msg["content"].as_array() {
+                    tool_calls += blocks.iter().filter(|b| b["type"] == "tool_use").count() as u64;
+                }
+                if let (Some(id), Some(u)) = (msg["id"].as_str(), msg.get("usage")) {
+                    let g = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
+                    per_message.insert(
+                        id.to_string(),
+                        [
+                            g("input_tokens"),
+                            g("output_tokens"),
+                            g("cache_read_input_tokens"),
+                            g("cache_creation_input_tokens"),
+                        ],
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+    let any_assistant = !per_message.is_empty() || tool_calls > 0;
+    let tools = if any_assistant {
+        Some(tool_calls)
+    } else {
+        None
+    };
+    let Some(r) = result else {
+        let sum = |i: usize| per_message.values().map(|m| m[i]).sum::<u64>();
+        let usage = if per_message.is_empty() {
+            null_usage()
+        } else {
+            json!({
+                "tokens_in": metric(Some(sum(0)), "derived"),
+                "tokens_out": metric(Some(sum(1)), "derived"),
+                "cache_read": metric(Some(sum(2)), "derived"),
+                "cache_write": metric(Some(sum(3)), "derived"),
+                "cost_usd": null, "turns": null,
+                "tool_calls": metric(tools, "derived"),
+            })
+        };
+        return Extract {
+            usage,
+            claim: None,
+            final_message: None,
+            adapter: Some("claude-stream-json/1"),
+        };
+    };
+    let u = &r["usage"];
+    let g = |k: &str| u.get(k).and_then(Value::as_u64);
+    let cost = r.get("total_cost_usd").and_then(Value::as_f64);
+    let usage = json!({
+        "tokens_in": metric(g("input_tokens"), "reported"),
+        "tokens_out": metric(g("output_tokens"), "reported"),
+        "cache_read": metric(g("cache_read_input_tokens"), "reported"),
+        "cache_write": metric(g("cache_creation_input_tokens"), "reported"),
+        "cost_usd": cost.map_or(Value::Null, |c| json!({"value": c, "source": "reported"})),
+        "turns": metric(r.get("num_turns").and_then(Value::as_u64), "reported"),
+        "tool_calls": metric(tools, "derived"),
+    });
+    let subtype = r
+        .get("subtype")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let is_error = r.get("is_error").and_then(Value::as_bool).unwrap_or(false);
+    let message = r.get("result").and_then(Value::as_str).unwrap_or("");
+    let infra = is_error
+        && cost.is_none_or(|c| c == 0.0)
+        && [
+            "authentication",
+            "authenticated",
+            "login",
+            "credit balance",
+            "api key",
+        ]
+        .iter()
+        .any(|k| message.to_lowercase().contains(k));
+    let status = if infra {
+        "infra"
+    } else if subtype == "success" && !is_error {
+        "ok"
+    } else {
+        "failed"
+    };
+    let detail: String = subtype.chars().take(300).collect();
+    Extract {
+        usage,
+        claim: Some((status.to_string(), detail)),
+        final_message: (!message.is_empty()).then(|| message.to_string()),
+        adapter: Some("claude-stream-json/1"),
+    }
+}
+
+pub fn by_name(name: &str, stdout: &[u8]) -> Extract {
+    match name {
+        "claude-stream-json" => claude_stream_json(stdout),
+        _ => none(stdout),
+    }
+}
