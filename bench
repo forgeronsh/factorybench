@@ -3,6 +3,7 @@
 
 Usage:
   bench list
+  bench leak-check <dir>            fail if <dir> holds a file of the hidden pack
   factorybench prepare <task> <rundir>     clone the repo at base_commit, warm it, add scaffold, local origin
   bench score <task> <rundir>       apply hidden tests, run hidden_cmd, print JSON (also metrics)
   bench case-prepare <case> <rundir>   frozen diff to review (reviews/<case>.json + .diff)\n  bench case-validate <case>           visible check passes; hidden fails for a defect case, passes for a clean one\n  bench validate <task>             base must FAIL hidden tests, base+gold.patch must PASS
@@ -12,14 +13,14 @@ import json, os, shutil, subprocess, sys, time, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent
 TASKS = ROOT / "tasks"
-# Hidden tests, gold patches and review cases are NOT in this public repository.
-# Point FACTORYBENCH_HIDDEN at a checkout of the private pack (default: ./hidden).
+# Hidden tests, gold patches and review cases live in ./hidden (override: FACTORYBENCH_HIDDEN).
+# They are public: the rule is that a run's workspace never contains them (see leak_check).
 HIDDEN = pathlib.Path(os.environ.get("FACTORYBENCH_HIDDEN", ROOT / "hidden"))
 
 def hidden_dir(t):
     d = HIDDEN / "tasks" / t["id"]
     if not d.exists():
-        sys.exit(f"hidden tests for {t['id']} not found in {HIDDEN}: set FACTORYBENCH_HIDDEN (see README)")
+        sys.exit(f"hidden tests for {t['id']} not found in {HIDDEN}: set FACTORYBENCH_HIDDEN or restore ./hidden")
     return d
 CACHE = pathlib.Path(os.environ.get("BENCH_CACHE", pathlib.Path.home() / ".cache/factorybench"))
 
@@ -66,6 +67,8 @@ def scaffold(repo, t):
 
 def prepare(tid, run):
     t = load(tid); run = pathlib.Path(run).resolve()
+    if ROOT == run or ROOT in run.parents or run in ROOT.parents:
+        sys.exit(f"the run directory must be outside this repository ({ROOT}): the agent must not be able to reach hidden/")
     tpl = template(t)
     if run.exists(): shutil.rmtree(run)
     (run / "tickets").mkdir(parents=True)
@@ -83,7 +86,25 @@ def prepare(tid, run):
     if (t["dir"] / "design.md").exists():
         shutil.copy(t["dir"] / "design.md", run / "tickets" / f"Design-{t['id']}.md")
     (run / "task.json").write_text(json.dumps({k: v for k, v in t.items() if k != "dir"}))
+    leak_check(run)
     print(run)
+
+def leak_check(run, hidden=None):
+    """Fail if a file of the workspace has the same content as a file of the hidden pack."""
+    import hashlib
+    hidden = pathlib.Path(hidden or HIDDEN)
+    sig = {}
+    for f in hidden.rglob("*"):
+        if f.is_file(): sig.setdefault(f.stat().st_size, set()).add(hashlib.sha256(f.read_bytes()).hexdigest())
+    skip = {"node_modules", "target", ".git", ".venv", "__pycache__"}
+    for root, dirs, files in os.walk(run):
+        dirs[:] = [d for d in dirs if d not in skip]
+        for n in files:
+            p = pathlib.Path(root, n)
+            try: size = p.stat().st_size
+            except OSError: continue
+            if size in sig and hashlib.sha256(p.read_bytes()).hexdigest() in sig[size]:
+                sys.exit(f"LEAK: {p} has the content of a hidden file")
 
 def gold_files(t):
     p = hidden_dir(t) / "gold.patch"
@@ -191,6 +212,7 @@ if __name__ == "__main__":
                 t = json.loads((d / "task.json").read_text()); print(t["id"], "tier", t["tier"], t["lang"], t.get("source", ""))
     elif a[:1] == ["prepare"]: prepare(a[1], a[2])
     elif a[:1] == ["score"]: score(a[1], a[2])
+    elif a[:1] == ["leak-check"]: leak_check(a[1]); print("no leak")
     elif a[:1] == ["validate"]: validate(a[1])
     elif a[:1] == ["case-prepare"]: case_prepare(a[1], a[2])
     elif a[:1] == ["case-validate"]: case_validate(a[1])

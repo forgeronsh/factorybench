@@ -1,6 +1,6 @@
 # Notice: task sources
 
-Each task points to a public repository at a pinned commit and describes a real fix. The tickets are written for this benchmark; no upstream source code is stored in this repository. Hidden tests and reference patches (derived from the upstream fixes, under the same licence as their repository) are kept in the private pack.
+Each task points to a public repository at a pinned commit and describes a real fix. The tickets are written for this benchmark; no upstream source code is stored in this repository. The hidden pack under `hidden/` (tests and reference patches, derived from the upstream fixes) keeps the licence of the repository each task comes from.
 
 | Task | Upstream repository | Licence | Base commit | Origin |
 | --- | --- | --- | --- | --- |
