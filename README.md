@@ -31,7 +31,7 @@ consumer of the same reports. Contracts: [`spec/`](spec/README.md). Design, tria
 proven: [`notes/loopless.md`](notes/loopless.md).
 
 ```sh
-cargo install --path crates/loopless   # installs `loopless`
+cargo install --path crates/loopless --force   # installs `loopless` (--force replaces an older one, such as the former `factorybench` build)
 loopless demo                              # four throwaway agents, no model, no login
 loopless run item.json --check 'cargo test' -- <agent command>   # --json for the report
 loopless bench run -c evals/smoke.toml     # the benchmark, one cell, a few dollars at most

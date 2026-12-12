@@ -188,7 +188,16 @@ pub fn start(
     let mut c = Command::new(std::env::current_exe()?);
     c.arg("run")
         .arg(&item_path)
-        .args(["--json", "--source", "file", "--run-id", &id, "--out"])
+        .args([
+            "--json",
+            "--source",
+            "file",
+            "--agent-name",
+            agent,
+            "--run-id",
+            &id,
+            "--out",
+        ])
         .arg(&dir);
     for (flag, v) in [
         ("--usage", prof.usage.clone()),

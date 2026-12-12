@@ -77,6 +77,20 @@ of the item, so a reviewer agent applies the patch first (`examples/agents/revie
 - Nothing here writes to a tracker. A pilot that reports to Linear does it itself from `status`
   and `result`, or a plugin does it from hooks.
 
+## Isolation of the agent
+
+An agent started from your account inherits your account: user settings, MCP servers, plugins,
+skills and hooks (in one real run: 374 tools, 44 MCP servers, 300 skills, and a hook that
+rewrote commands so the allowed ones were refused). The example agents (`examples/agents/`,
+through `_claude.sh`) start Claude Code with `--setting-sources project --strict-mcp-config
+--disable-slash-commands --tools ... --allowedTools ...`: its own minimal setup, your login only.
+A project's own `.claude/` settings still apply. `--bare` would isolate more but drops the
+login, so it is for API-key setups only. Build artifacts (`__pycache__`, `*.pyc`, tool caches)
+never count as the agent's change.
+
+Requirements of the example home: `git`, `python3` with `pytest`, and a signed-in `claude`
+(`examples/pilot/setup.sh` checks them).
+
 ## Where the agent runs
 
 `argv` is any command, so the first agent is local `claude -p` (`examples/agents/claude.sh`),

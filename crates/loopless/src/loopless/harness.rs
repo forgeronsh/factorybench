@@ -58,6 +58,8 @@ pub struct RunOpts {
     pub blocked_exit: Option<i64>,
     pub close_on_pass: bool,
     pub clean_env: bool,
+    /// The name written in `agent.name`; default: the command (or the script an interpreter runs).
+    pub agent_name: Option<String>,
     /// Plugins whose hooks get the events after the session, and the home they live in.
     pub plugins: Vec<String>,
     pub home: Option<PathBuf>,
@@ -584,8 +586,8 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
                 "duration_s": round3(duration)},
         "item": {"id": item_id, "title": item["title"], "digest": digest(&item_bytes)},
         "harness": {"name": "loopless", "version": env!("CARGO_PKG_VERSION")},
-        "agent": {"name": Path::new(prog).file_name().map_or(prog.clone(), |n| n.to_string_lossy().to_string()),
-                  "model": null, "command_digest": digest(o.argv.join("\0").as_bytes()),
+        "agent": {"name": agent_name(o),
+                  "model": ex.model, "command_digest": digest(o.argv.join("\0").as_bytes()),
                   "adapter": ex.adapter},
         "workspace": {"mode": o.mode.name(), "prep_s": round3(prep_s), "base_sha": base, "commits_at_start": commits_at_start},
         "phases": phases,
@@ -662,4 +664,33 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
         out: o.out.clone(),
         code: 0,
     })
+}
+
+/// `--agent-name`, else the command's file name, or the script's stem when the command is an
+/// interpreter (`sh claude.sh` is `claude`).
+fn agent_name(o: &RunOpts) -> String {
+    agent_name_of(o.agent_name.as_deref(), &o.argv)
+}
+
+pub fn agent_name_of(given: Option<&str>, argv: &[String]) -> String {
+    if let Some(n) = given {
+        return n.to_owned();
+    }
+    let base = |p: &str| {
+        Path::new(p)
+            .file_name()
+            .map_or(p.to_owned(), |n| n.to_string_lossy().to_string())
+    };
+    let prog = argv.first().map_or(String::new(), |p| base(p));
+    let interpreter = [
+        "sh", "bash", "zsh", "dash", "python", "python3", "node", "ruby",
+    ];
+    match argv.get(1) {
+        Some(script) if interpreter.contains(&prog.as_str()) && !script.starts_with('-') => {
+            Path::new(script)
+                .file_stem()
+                .map_or(prog, |n| n.to_string_lossy().to_string())
+        }
+        _ => prog,
+    }
 }

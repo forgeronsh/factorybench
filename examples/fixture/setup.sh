@@ -8,6 +8,7 @@ cd "$dir/repo"
 git init -q -b main
 git config user.email fixture@loopless
 git config user.name fixture
+printf '__pycache__/\n.pytest_cache/\n' > .gitignore
 cat > slugify.py <<'P'
 def slugify(text):
     return text.lower().replace(" ", "-")
