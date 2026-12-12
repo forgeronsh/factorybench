@@ -619,6 +619,7 @@ impl Engine {
 
         let rendered =
             crate::prompt::render_role(method, &cell.task, cell.run, role, round, &cx.dir, &model)?;
+        crate::isolation::check(&self.cfg, &rendered.add_dirs)?;
         let req = AgentRequest {
             cell_id: id.clone(),
             role: role.to_owned(),
@@ -632,7 +633,11 @@ impl Engine {
             max_turns: role_spec.max_turns,
             max_budget_usd: role_spec.max_budget_usd,
             allowed_tools: role_spec.allowed_tools.clone(),
-            disallowed_tools: role_spec.disallowed_tools.clone(),
+            disallowed_tools: {
+                let mut d = role_spec.disallowed_tools.clone();
+                d.extend(crate::isolation::deny_rules(&self.cfg));
+                d
+            },
             permission_mode: role_spec
                 .permission_mode
                 .clone()

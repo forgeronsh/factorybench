@@ -58,6 +58,7 @@ pub fn build(cfg: Config, mode: Mode) -> Result<Prepared> {
         }));
         methods.insert(name, Arc::new(m));
     }
+    crate::isolation::check(&cfg, &[])?;
     let filter = Filter {
         tasks: cfg.select.tasks.clone(),
         langs: cfg.select.langs.clone(),

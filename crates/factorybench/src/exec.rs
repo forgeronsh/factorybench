@@ -304,12 +304,7 @@ pub async fn doctor(args: &RunArgs) -> Result<ExitCode> {
         &format!("the harness {}", cfg.bench.program.display()),
         "run fb from the factorybench checkout, or give --bench",
     );
-    let hidden = cfg
-        .bench
-        .hidden
-        .clone()
-        .or_else(|| std::env::var_os("FACTORYBENCH_HIDDEN").map(PathBuf::from))
-        .unwrap_or_else(|| PathBuf::from("hidden"));
+    let hidden = crate::isolation::hidden_pack(&cfg);
     check(
         hidden.join("tasks").exists(),
         &format!("the hidden pack at {}", hidden.display()),

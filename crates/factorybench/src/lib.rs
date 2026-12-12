@@ -6,6 +6,7 @@ pub mod config;
 pub mod engine;
 pub mod events;
 pub mod exec;
+pub mod isolation;
 pub mod matrix;
 pub mod prompt;
 pub mod report;
