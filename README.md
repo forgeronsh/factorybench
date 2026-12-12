@@ -201,6 +201,8 @@ Without the CLI, Claude can run the bench with subagents (less objective, practi
 
 Tested in CI: the method specs, the scores against `report.py`, the parsing and command construction of `claude -p` on fixtures, process timeout and group kill, the mock agent, the whole runner end to end on the mock (parallel cells, resume, Ctrl-C then resume without duplicates), the UI on a fake terminal. **Not tested**: the real `claude -p` (the fixtures in `crates/factorybench/tests/fixtures/claude/` were written from the documented schema, not recorded, replace them with recordings), the real harness with the hidden pack driven by `fb`, the cloud agent.
 
+With more than one model, `fb report` also prints the model-choice score of `modelscore.py` (per language, over every method; see `docs/model-score.md`). The port is checked against the python tool on `results/model-sample`.
+
 ## Objectives and scale
 
 Every run gives raw numbers. Each objective becomes a score from 0 to 10; a task's score is the mean over its runs; a method's score is the mean over tasks.
