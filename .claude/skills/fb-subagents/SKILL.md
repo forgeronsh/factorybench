@@ -36,7 +36,7 @@ If a session fails for a reason of the platform (not of the agent: tool error, r
 
 ## After
 
-1. `fb report runs/<label>/runs.jsonl` prints the scores per method; add `--no-files` to leave no file. For paired comparisons it prints the bootstrap interval over tasks: with fewer than 5 tasks and 3 runs, say that nothing is distinguishable.
+1. `fb report runs/<label>/runs.jsonl` prints the scores per method. For paired comparisons it prints the bootstrap interval over tasks: with fewer than 5 tasks and 3 runs, say that nothing is distinguishable.
 2. Report in the person's language: the table, the weakest objective of each method, which cells failed and why (read the hidden test tail in `runs.jsonl`), what the run cost, and what is not comparable with `fb run` numbers (subagents instead of `claude -p`).
 3. Publish the report as a private artifact if the person works that way, with the path of `runs.jsonl`.
 

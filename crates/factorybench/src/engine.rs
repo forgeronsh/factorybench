@@ -136,7 +136,7 @@ pub struct Engine {
     pub control: Arc<Control>,
     prepare_sem: Arc<Semaphore>,
     score_sem: Arc<Semaphore>,
-    model_sems: Mutex<HashMap<String, Arc<Semaphore>>>,
+    model_slots: Mutex<HashMap<String, Arc<Semaphore>>>,
     event_log: Mutex<Option<std::fs::File>>,
 }
 
@@ -167,7 +167,7 @@ impl Engine {
         Self {
             prepare_sem: Arc::new(Semaphore::new(cfg.concurrency.prepare)),
             score_sem: Arc::new(Semaphore::new(cfg.concurrency.score)),
-            model_sems: Mutex::new(HashMap::new()),
+            model_slots: Mutex::new(HashMap::new()),
             event_log: Mutex::new(event_log),
             tasks: tasks.into_iter().map(|t| (t.id.clone(), t)).collect(),
             cfg,
@@ -200,7 +200,7 @@ impl Engine {
     fn model_sem(&self, model: &str) -> Arc<Semaphore> {
         let limit = self.cfg.model_limit(model);
         let mut m = self
-            .model_sems
+            .model_slots
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         Arc::clone(

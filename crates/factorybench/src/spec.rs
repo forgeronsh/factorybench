@@ -326,9 +326,9 @@ prompt = "review {branch} round {round}"
 
     #[test]
     fn refuses_an_unknown_placeholder() {
-        let bad = GOOD.replace("{ticket}", "{tiket}");
+        let bad = GOOD.replace("{ticket}", "{tkt}");
         let e = MethodSpec::parse(&bad).unwrap_err().to_string();
-        assert!(e.contains("tiket"), "{e}");
+        assert!(e.contains("tkt"), "{e}");
     }
 
     #[test]

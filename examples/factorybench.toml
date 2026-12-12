@@ -1,0 +1,61 @@
+# Example config for `fb run -c examples/factorybench.toml`. Every key is optional; a flag on
+# the command line wins over this file. Relative paths are relative to this file.
+name = "first-comparison"
+agent = "claude"               # claude (claude -p), mock (no model), cloud (untested)
+tasks_dir = "../tasks"
+# out = "../runs/first-comparison"     # default: runs/<name>
+# work = "/var/tmp/fb-work"            # run directories (repository copies) are big
+
+[bench]
+program = "../bench"           # the harness: prepare and score
+# hidden = "/path/to/factorybench-hidden"   # the private pack (or FACTORYBENCH_HIDDEN)
+# cache = "/path/to/cache"                  # harness cache (or BENCH_CACHE)
+
+[select]
+tasks = ["ts-0*", "rs-0*"]     # globs on task ids; empty: every task
+# langs = ["rust"]
+# tiers = [1, 2]
+methods = ["../methods/raw.toml", "../methods/old.toml", "../methods/v2.toml"]
+models = ["sonnet"]            # add "opus" to compare models; a role pinned in a spec ignores this
+runs = 3                       # at least 3 for a measured result
+
+[concurrency]
+cells = 4                      # cells running at once
+tasks = 3                      # distinct tasks in flight at once (shared caches, build dirs)
+model_default = 4              # sessions at once on one model
+per_model = { opus = 2 }       # a rate limit is per model
+prepare = 2                    # clones and copies at once
+score = 1                      # hidden-test runs at once: parallel Rust scoring was flaky
+
+[limits]
+cell_timeout_secs = 3600       # per cell, scoring excluded
+budget_usd = 150.0             # stop starting cells at this cost (`fb resume` to go on)
+retries = 1                    # infrastructure errors only, never a bad result
+keep_workdirs = "failed"       # none | failed | all
+
+[claude]
+binary = "claude"
+bare = false                   # true: no hooks, skills, CLAUDE.md; needs ANTHROPIC_API_KEY
+persist_sessions = false       # false: --no-session-persistence
+permission_mode = "acceptEdits"
+allowed_tools = ["Bash", "Read", "Edit", "Write", "Glob", "Grep"]
+# extra_args = ["--setting-sources", "project"]
+# [claude.env]
+# ANTHROPIC_API_KEY = "..."    # prefer exporting it: do not commit a key
+
+[scoring]
+token_basis = "billable"       # billable (input+output+cache writes) | all | output
+
+[mock]                         # used by agent = "mock"
+seed = 1
+speed = 60.0                   # simulated seconds per real second
+pass_rate = 0.8
+timeout_rate = 0.03
+error_rate = 0.03
+review_invalid_rate = 0.3
+# method_pass_rate = { v2 = 0.9, raw = 0.7 }
+
+# [cloud]                      # used by agent = "cloud", see notes/cloud.md
+# repo = "owner/scratch-repo"
+# timeout_secs = 3600
+# poll_secs = 30

@@ -323,7 +323,7 @@ impl RunView {
     }
 
     pub fn total_cost(&self) -> f64 {
-        self.cells.iter().map(|c| c.cost_usd).sum()
+        self.cells.iter().fold(0.0, |s, c| s + c.cost_usd)
     }
 
     pub fn total_tokens(&self) -> u64 {

@@ -181,8 +181,8 @@ mod tests {
 
     #[test]
     fn refuses_unknown_placeholder() {
-        let err = render("do {taks}", &vals()).unwrap_err();
-        assert!(err.to_string().contains("{taks}"));
+        let err = render("do {tsk}", &vals()).unwrap_err();
+        assert!(err.to_string().contains("{tsk}"));
     }
 
     #[test]
