@@ -12,3 +12,6 @@ node_modules/
 target/
 
 /hidden/
+
+# Output of `fb run` (events, logs, state to resume from): curated numbers go to results/.
+/runs/

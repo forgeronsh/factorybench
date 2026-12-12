@@ -1,0 +1,18 @@
+# Baseline: the raw ticket and the repository, no method, no review.
+name = "raw"
+description = "Raw-ticket baseline: the agent gets the ticket and the repository and nothing else."
+
+[pipeline]
+stages = ["coder"]
+
+[roles.coder]
+max_turns = 80
+max_budget_usd = 5.0
+timeout_secs = 1800
+prompt = """
+Work on this ticket in the repository {repo} (git; commit your work on a branch `nf-{n}`, the local origin is `origin`).
+The ticket is {ticket}. The repository check is `./scripts/check`.
+There is no Linear or GitHub. The only files you may read are in {run}.
+If a Design-*.md is in {tickets}, it is the design the ticket refers to.
+When done, give a final answer of at most 4 lines.
+"""

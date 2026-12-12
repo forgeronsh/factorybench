@@ -1,9 +1,29 @@
 #!/usr/bin/env sh
 # Lint, format check and type check: CI runs it in the `lint` job, `scripts/check` locally.
-# CHECK_TIER=light leaves out what the heavy tier adds; unset or heavy, everything.
+# CHECK_TIER=light (CI on a pull request into a delivery branch or a draft) leaves out what
+# the heavy tier adds; unset or heavy, everything.
+# In CI ($GITHUB_ACTIONS=true), each tool prints in GitHub's format where it can, so that
+# findings become annotations on the diff.
 set -eu
 cd "$(dirname "$0")/.."
 
+# The Python harness (bench, report.py) and the task files.
 python3 -I -c "import ast,sys; [ast.parse(open(f).read(), f) for f in ('bench', 'report.py')]"
 for f in tasks/*/task.json; do python3 -I -m json.tool "$f" >/dev/null; done
+
+cargo fmt --all --check
+if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+  cargo clippy --workspace --all-targets --locked --message-format short -- -D warnings
+else
+  cargo clippy --workspace --all-targets --locked -- -D warnings
+fi
+if command -v cargo-deny >/dev/null 2>&1; then
+  cargo deny check licenses bans sources
+  # The advisories database changes every day, not with the change: the heavy tier only.
+  if [ "${CHECK_TIER:-heavy}" != "light" ]; then
+    cargo deny check advisories
+  fi
+else
+  echo "lint: cargo-deny is not installed, licences and sources not checked (CI checks them)"
+fi
 echo "lint: ok"

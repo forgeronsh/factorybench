@@ -1,0 +1,40 @@
+[package]
+name = "factorybench"
+version = "0.1.0"
+description = "Runs factorybench: agent methods on real tasks, in parallel, resumable, with a terminal UI."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+default-run = "fb"
+
+[lib]
+name = "factorybench"
+path = "src/lib.rs"
+
+[[bin]]
+name = "fb"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "=1.0.105"
+async-trait = "=0.1.92"
+clap = { version = "=4.6.10", features = ["derive"] }
+crossterm = "=0.29.0"
+ratatui = { version = "=0.30.2", default-features = false, features = ["crossterm"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+thiserror = "=2.0.21"
+tokio = { version = "=1.54.2", features = ["rt-multi-thread", "process", "sync", "time", "signal", "io-util", "macros", "fs"] }
+tokio-util = "=0.7.20"
+toml = "=1.2.3"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "=1.1.6", features = ["process"] }
+
+[dev-dependencies]
+assert_cmd = "=2.2.2"
+tempfile = "=3.27.0"
+
+[lints]
+workspace = true
