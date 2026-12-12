@@ -1,0 +1,23 @@
+{
+  "schema": "loopless.run/0",
+  "from": {
+    "backend": "files",
+    "root": "/srv/tickets",
+    "id": "T-3",
+    "close": "on-pass"
+  },
+  "repo": "/home/dev/src/slug",
+  "workspace": {
+    "mode": "worktree"
+  },
+  "agent": {
+    "command": [
+      "sh",
+      "-c",
+      "codex exec --json"
+    ],
+    "stdin": "item-md"
+  },
+  "require_ready": true,
+  "out": "/home/dev/loopless/T-3"
+}

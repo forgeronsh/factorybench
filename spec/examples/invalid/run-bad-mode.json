@@ -1,0 +1,13 @@
+{
+  "schema": "loopless.run/0",
+  "item": "item.json",
+  "agent": {
+    "command": [
+      "my-agent"
+    ]
+  },
+  "workspace": {
+    "mode": "copy"
+  },
+  "out": "out"
+}

@@ -1,0 +1,11 @@
+{
+  "schema": "loopless.item/0",
+  "id": "T-1",
+  "title": "Fix slugify",
+  "intention": "slugify drops digits.",
+  "repo": {
+    "url": "/srv/git/slug",
+    "base": "5fb179d51384301ffb66b48e213863a27cadd1ff"
+  },
+  "assignee": "alice"
+}

@@ -7,6 +7,7 @@ pub mod engine;
 pub mod events;
 pub mod exec;
 pub mod isolation;
+pub mod loopless;
 pub mod matrix;
 pub mod modelscore;
 pub mod prompt;

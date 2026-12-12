@@ -1,0 +1,8 @@
+{
+  "schema": "loopless.event/0",
+  "kind": "start",
+  "source": "claude-stream-json/1",
+  "t": 0.41,
+  "line": 0,
+  "detail": "session started (claude-sonnet-4-6)"
+}

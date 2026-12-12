@@ -1,0 +1,20 @@
+{
+  "schema": "loopless.item/0",
+  "id": "FOR-212",
+  "title": "Keep digits in slugify",
+  "intention": "slugify(\"Python 3 rocks\") gives \"python-rocks\": digits are dropped. It should give \"python-3-rocks\".",
+  "acceptance": [
+    {
+      "text": "Digits are kept.",
+      "proof": {
+        "command": "python3 -m pytest tests/test_slug.py -k digits"
+      }
+    }
+  ],
+  "repo": {
+    "url": "git@example.com:acme/slug.git",
+    "base": "5fb179d51384301ffb66b48e213863a27cadd1ff"
+  },
+  "check": "python3 -m pytest -q",
+  "group": "P-FOR-31"
+}

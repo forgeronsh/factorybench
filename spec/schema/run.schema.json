@@ -1,0 +1,258 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:loopless:run:0",
+  "title": "loopless run request, version 0",
+  "description": "What the harness runs: one item, one agent command, one workspace, one optional closing check. The CLI flags of `loopless run` build the same object; `fb` writes one per cell. Never shown to the agent (H3). See spec/harness.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "agent",
+    "out"
+  ],
+  "oneOf": [
+    {
+      "required": [
+        "item"
+      ],
+      "not": {
+        "required": [
+          "from"
+        ]
+      }
+    },
+    {
+      "required": [
+        "from"
+      ],
+      "not": {
+        "required": [
+          "item"
+        ]
+      }
+    }
+  ],
+  "properties": {
+    "schema": {
+      "const": "loopless.run/0"
+    },
+    "run_id": {
+      "description": "Caller's id for this run (fb: the cell id). Copied to the report.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$"
+    },
+    "item": {
+      "description": "Path of a loopless.item/0 file.",
+      "type": "string",
+      "minLength": 1
+    },
+    "from": {
+      "description": "Read the item from a backend instead of a file (spec/adapters.md, part B).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "backend",
+        "id"
+      ],
+      "properties": {
+        "backend": {
+          "description": "`files` (built in) or the argv of a backend program.",
+          "oneOf": [
+            {
+              "const": "files"
+            },
+            {
+              "$ref": "#/$defs/argv"
+            }
+          ]
+        },
+        "root": {
+          "description": "Folder of the files backend.",
+          "type": "string",
+          "minLength": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$"
+        },
+        "close": {
+          "description": "never: leave the item active with attention `review`. on-pass: transition to done when the closing check passed.",
+          "enum": [
+            "never",
+            "on-pass"
+          ],
+          "default": "never"
+        }
+      }
+    },
+    "repo": {
+      "description": "Overrides item.repo.url (for example a local clone). The base commit is always the item's.",
+      "type": "string",
+      "minLength": 1
+    },
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "worktree",
+            "full",
+            "shallow"
+          ]
+        },
+        "dir": {
+          "description": "Where to make the workspace. Default: a new temporary directory.",
+          "type": "string",
+          "minLength": 1
+        },
+        "keep": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command"
+      ],
+      "properties": {
+        "command": {
+          "$ref": "#/$defs/argv"
+        },
+        "stdin": {
+          "description": "What the agent gets on stdin: nothing, the item file, or its fixed Markdown rendering (spec/item.md).",
+          "enum": [
+            "none",
+            "item-json",
+            "item-md"
+          ],
+          "default": "none"
+        },
+        "usage": {
+          "description": "Usage extractor: a built-in name or the argv of an extractor program (spec/adapters.md, A3).",
+          "oneOf": [
+            {
+              "enum": [
+                "none",
+                "claude-stream-json"
+              ]
+            },
+            {
+              "$ref": "#/$defs/argv"
+            }
+          ],
+          "default": "none"
+        },
+        "env": {
+          "description": "inherit: the harness environment. clean: PATH, HOME, LANG, TERM, TMPDIR only. Both plus pass and the LOOPLESS_ names (H10).",
+          "enum": [
+            "inherit",
+            "clean"
+          ],
+          "default": "inherit"
+        },
+        "pass": {
+          "description": "Names of variables passed through in clean mode. Names only: no value is ever written in a run request.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          }
+        }
+      }
+    },
+    "check": {
+      "description": "Closing check, run by the harness after the agent exits (H1). Default: item.check, without overlay.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command"
+      ],
+      "properties": {
+        "command": {
+          "type": "string",
+          "minLength": 1
+        },
+        "overlay": {
+          "description": "Directory copied over, or `.patch` file applied to, a copy of the final workspace before the check: the hidden tests. Must be outside the workspace and never named to the agent (H2).",
+          "type": "string",
+          "minLength": 1
+        },
+        "timeout_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "limits": {
+      "description": "timeout_s and grace_s are enforced by the harness from outside. budget_usd and max_turns are declared: the caller states what it put in agent.command; the harness copies them to the report and never enforces them.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeout_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "grace_s": {
+          "type": "number",
+          "minimum": 0,
+          "default": 5
+        },
+        "budget_usd": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_turns": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "isolation": {
+      "description": "none: same user, same filesystem as the harness. external: the caller asserts the agent runs in a sandbox that cannot read the overlay. Recorded, never verified (H12).",
+      "enum": [
+        "none",
+        "external"
+      ],
+      "default": "none"
+    },
+    "require_ready": {
+      "description": "Refuse an item that fails the intake gate (exit 3) instead of flagging it.",
+      "type": "boolean",
+      "default": false
+    },
+    "keep_raw": {
+      "description": "Keep the agent's raw stdout in the out directory.",
+      "type": "boolean",
+      "default": true
+    },
+    "out": {
+      "description": "Directory for report.json and the other outputs. Outside the workspace.",
+      "type": "string",
+      "minLength": 1
+    },
+    "x": {
+      "description": "Extension object for the caller.",
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "argv": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      },
+      "prefixItems": [
+        {
+          "type": "string",
+          "minLength": 1
+        }
+      ]
+    }
+  }
+}

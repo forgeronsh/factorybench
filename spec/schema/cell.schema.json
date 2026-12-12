@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:loopless:cell:0",
+  "title": "loopless.cell/0: the result of one bench cell (task x method x model x run)",
+  "description": "The session reports of the cell plus what only the bench knows: the hidden-test verdict, its scope metrics, review verdicts. Rules C1 to C6 are in spec/rules.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "cell", "task", "token_basis", "reviewer_role", "sessions", "verdict", "hidden", "comment_words", "attempts", "error", "started", "wall_s"],
+  "properties": {
+    "schema": { "const": "loopless.cell/0" },
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$" },
+    "cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "method", "model", "run"],
+      "properties": {
+        "task": { "type": "string", "minLength": 1 },
+        "method": { "type": "string", "minLength": 1 },
+        "model": { "type": "string", "minLength": 1 },
+        "run": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tier", "lang"],
+      "properties": {
+        "tier": { "type": "integer", "minimum": 0 },
+        "lang": { "type": "string", "minLength": 1 }
+      }
+    },
+    "token_basis": { "enum": ["billable", "all", "output"] },
+    "reviewer_role": { "type": ["string", "null"], "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role", "round", "review_verdict", "report"],
+        "properties": {
+          "role": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+          "round": { "type": "integer", "minimum": 1 },
+          "review_verdict": { "enum": ["valid", "invalid", "none", null] },
+          "report": { "$ref": "urn:loopless:session:0" }
+        }
+      }
+    },
+    "verdict": { "enum": ["pass", "fail", "error"] },
+    "hidden": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pass", "tail", "files_changed", "lines", "tests_touched", "out_of_scope_files"],
+      "properties": {
+        "pass": { "type": ["boolean", "null"] },
+        "tail": { "type": "string", "maxLength": 300 },
+        "files_changed": { "type": "integer", "minimum": 0 },
+        "lines": { "type": "integer", "minimum": 0 },
+        "tests_touched": { "type": "integer", "minimum": 0 },
+        "out_of_scope_files": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+      }
+    },
+    "comment_words": { "type": "integer", "minimum": 0 },
+    "attempts": { "type": "integer", "minimum": 1 },
+    "error": { "type": ["string", "null"] },
+    "started": { "$ref": "urn:loopless:session:0#/$defs/timestamp" },
+    "wall_s": { "type": "number", "minimum": 0 },
+    "scores": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["success", "cost", "speed", "scope"],
+      "properties": {
+        "success": { "$ref": "#/$defs/score" },
+        "cost": { "oneOf": [{ "$ref": "#/$defs/score" }, { "type": "null" }] },
+        "speed": { "$ref": "#/$defs/score" },
+        "scope": { "$ref": "#/$defs/score" },
+        "messages": { "$ref": "#/$defs/score" },
+        "review": { "$ref": "#/$defs/score" }
+      }
+    },
+    "x": { "type": "object" }
+  },
+  "$defs": {
+    "score": { "type": "number", "minimum": 0, "maximum": 10 }
+  }
+}

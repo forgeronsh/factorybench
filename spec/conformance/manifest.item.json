@@ -1,0 +1,181 @@
+{
+  "schema": "loopless.conformance/0",
+  "examples": [
+    {
+      "file": "examples/valid/item-minimal.json",
+      "schema": "item.schema.json",
+      "valid": true,
+      "why": "only the required fields; valid but not ready (I10: no acceptance criteria)"
+    },
+    {
+      "file": "examples/valid/item-full.json",
+      "schema": "item.schema.json",
+      "valid": true,
+      "why": "every field, criteria with command and observe proofs, backend fields under x; ready"
+    },
+    {
+      "file": "examples/valid/item-with-group.json",
+      "schema": "item.schema.json",
+      "valid": true,
+      "why": "opaque group reference to a delivery, never resolved (I9); ready"
+    },
+    {
+      "file": "examples/valid/item-no-check.json",
+      "schema": "item.schema.json",
+      "valid": true,
+      "why": "no check command; observe proofs only; ready (I10 counts observe proofs)"
+    },
+    {
+      "file": "examples/invalid/item-no-intention.json",
+      "schema": "item.schema.json",
+      "valid": false,
+      "why": "intention is required"
+    },
+    {
+      "file": "examples/invalid/item-short-base.json",
+      "schema": "item.schema.json",
+      "valid": false,
+      "why": "abbreviated base commit id (I4: full id only)"
+    },
+    {
+      "file": "examples/invalid/item-proof-both.json",
+      "schema": "item.schema.json",
+      "valid": false,
+      "why": "a proof is a command or an observe statement, not both"
+    },
+    {
+      "file": "examples/invalid/item-extra-field.json",
+      "schema": "item.schema.json",
+      "valid": false,
+      "why": "unknown top-level field: backend fields go under x"
+    },
+    {
+      "file": "examples/invalid/item-wrong-version.json",
+      "schema": "item.schema.json",
+      "valid": false,
+      "why": "schema must be loopless.item/0"
+    },
+    {
+      "file": "examples/invalid/item-duplicate-criterion-id.json",
+      "schema": "item.schema.json",
+      "valid": false,
+      "why": "two criteria share the id A1",
+      "rule": "I8"
+    },
+    {
+      "file": "examples/valid/run-minimal.json",
+      "schema": "run.schema.json",
+      "valid": true,
+      "why": "what `loopless run item.json --agent my-agent --out out` writes"
+    },
+    {
+      "file": "examples/valid/run-fb-cell.json",
+      "schema": "run.schema.json",
+      "valid": true,
+      "why": "one fb cell: shallow workspace, claude-stream-json extractor, clean env, hidden tests as overlay"
+    },
+    {
+      "file": "examples/valid/run-from-files-backend.json",
+      "schema": "run.schema.json",
+      "valid": true,
+      "why": "item read from the files backend, closed on a passing check, Markdown rendering on stdin"
+    },
+    {
+      "file": "examples/invalid/run-no-agent.json",
+      "schema": "run.schema.json",
+      "valid": false,
+      "why": "agent is required"
+    },
+    {
+      "file": "examples/invalid/run-bad-mode.json",
+      "schema": "run.schema.json",
+      "valid": false,
+      "why": "workspace mode must be worktree, full or shallow"
+    },
+    {
+      "file": "examples/invalid/run-empty-command.json",
+      "schema": "run.schema.json",
+      "valid": false,
+      "why": "agent command must have a program"
+    },
+    {
+      "file": "examples/invalid/run-overlay-in-workspace.json",
+      "schema": "run.schema.json",
+      "valid": false,
+      "why": "overlay inside the workspace: the agent could read the hidden tests",
+      "rule": "H2"
+    },
+    {
+      "file": "examples/valid/event-start.json",
+      "schema": "event.schema.json",
+      "valid": true,
+      "why": "start event read from the agent stream, with harness time and line index"
+    },
+    {
+      "file": "examples/valid/event-tool.json",
+      "schema": "event.schema.json",
+      "valid": true,
+      "why": "tool event with its name"
+    },
+    {
+      "file": "examples/valid/event-usage.json",
+      "schema": "event.schema.json",
+      "valid": true,
+      "why": "usage event carrying the loopless.session/0 usage object"
+    },
+    {
+      "file": "examples/invalid/event-no-kind.json",
+      "schema": "event.schema.json",
+      "valid": false,
+      "why": "kind is required"
+    },
+    {
+      "file": "examples/invalid/event-tool-no-name.json",
+      "schema": "event.schema.json",
+      "valid": false,
+      "why": "a tool event needs the tool name"
+    },
+    {
+      "file": "examples/invalid/event-usage-bad-count.json",
+      "schema": "event.schema.json",
+      "valid": false,
+      "why": "negative token count"
+    },
+    {
+      "file": "examples/valid/hook-done.json",
+      "schema": "hook.schema.json",
+      "valid": true,
+      "why": "hook event hook-done.json"
+    },
+    {
+      "file": "examples/invalid/hook-bad-id.json",
+      "schema": "hook.schema.json",
+      "valid": false,
+      "why": "hook event hook-bad-id.json"
+    },
+    {
+      "file": "examples/invalid/hook-bad-kind.json",
+      "schema": "hook.schema.json",
+      "valid": false,
+      "why": "hook event hook-bad-kind.json"
+    },
+    {
+      "file": "examples/invalid/hook-extra-payload.json",
+      "schema": "hook.schema.json",
+      "valid": false,
+      "why": "hook event hook-extra-payload.json"
+    },
+    {
+      "file": "examples/valid/hook-blocked.json",
+      "schema": "hook.schema.json",
+      "valid": true,
+      "why": "hook event hook-blocked.json"
+    },
+    {
+      "file": "examples/valid/hook-started.json",
+      "schema": "hook.schema.json",
+      "valid": true,
+      "why": "hook event hook-started.json"
+    }
+  ]
+}

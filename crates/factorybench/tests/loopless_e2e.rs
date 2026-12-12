@@ -1,0 +1,255 @@
+//! `loopless run` end to end with throwaway agents (shell one-liners) on a throwaway repository.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use assert_cmd::cargo::cargo_bin;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+fn sh(dir: &Path, cmd: &str) -> String {
+    let o = Command::new("sh")
+        .args(["-c", cmd])
+        .current_dir(dir)
+        .output()
+        .expect("sh");
+    assert!(
+        o.status.success(),
+        "{cmd}: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    String::from_utf8_lossy(&o.stdout).trim().to_string()
+}
+
+struct Fixture {
+    _t: TempDir,
+    repo: PathBuf,
+    item: PathBuf,
+    work: PathBuf,
+}
+
+fn fixture(id: &str, acceptance: Value) -> Fixture {
+    let t = TempDir::new().expect("tmp");
+    let repo = t.path().join("repo");
+    std::fs::create_dir_all(&repo).expect("mkdir");
+    sh(
+        &repo,
+        "git init -q -b main && git config user.email a@b.c && git config user.name n && echo base > a.txt && git add . && git commit -qm base",
+    );
+    let base = sh(&repo, "git rev-parse HEAD");
+    let item = t.path().join(format!("{id}.json"));
+    std::fs::write(
+        &item,
+        json!({"schema": "loopless.item/0", "id": id, "title": "Write the marker",
+               "intention": "Create a file named marker.txt whose content is exactly ok, so that the check passes.",
+               "acceptance": acceptance, "repo": {"url": repo, "base": base}})
+        .to_string(),
+    )
+    .expect("item");
+    let work = t.path().join("work");
+    Fixture {
+        _t: t,
+        repo,
+        item,
+        work,
+    }
+}
+
+fn proofs() -> Value {
+    json!([{"text": "marker exists", "proof": {"command": "test -f marker.txt"}}])
+}
+
+fn loopless(f: &Fixture, out: &Path, extra: &[&str], agent: &str) -> (i32, Value) {
+    let st = Command::new(cargo_bin("loopless"))
+        .arg("run")
+        .arg(&f.item)
+        .args(["--workspace", "full", "--dir"])
+        .arg(&f.work)
+        .arg("--out")
+        .arg(out)
+        .args(extra)
+        .args(["--", "sh", "-c", agent])
+        .output()
+        .expect("run");
+    let code = st.status.code().unwrap_or(-1);
+    let report = std::fs::read_to_string(out.join("report.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(Value::Null);
+    if report.is_null() {
+        eprintln!("{}", String::from_utf8_lossy(&st.stderr));
+    }
+    (code, report)
+}
+
+#[test]
+fn a_passing_session_has_phases_change_and_conclusion() {
+    let f = fixture("T-1", proofs());
+    let out = f._t.path().join("out");
+    let (code, r) = loopless(
+        &f,
+        &out,
+        &["--check", "grep -qx ok marker.txt"],
+        "sleep 0.4; echo ok > marker.txt; sleep 0.4; echo 'Wrote the marker.'",
+    );
+    assert_eq!(code, 0);
+    assert_eq!(r["outcome"]["exit_kind"], "done");
+    assert_eq!(r["outcome"]["check"]["result"], "pass");
+    assert_eq!(r["outcome"]["change"]["files"], 1);
+    assert_eq!(r["outcome"]["conclusion"]["text"], "Wrote the marker.");
+    assert!(r["phases"]["orient"]["dur_s"].as_f64().expect("orient") >= 0.3);
+    assert!(r["phases"]["change"].is_object());
+    assert_eq!(r["usage"]["tokens_in"], Value::Null);
+    assert_eq!(r["flags"]["claimed_done_check_failed"], false);
+    let proofs = std::fs::read_to_string(out.join("proofs.jsonl")).expect("proofs");
+    assert!(proofs.contains("\"exit_code\":0"));
+    // The report is the contract: the CLI says so too.
+    let v = Command::new(cargo_bin("loopless"))
+        .arg("validate")
+        .arg(out.join("report.json"))
+        .status()
+        .expect("validate");
+    assert!(v.success());
+}
+
+#[test]
+fn claimed_done_with_a_failing_check_is_flagged_and_unproven() {
+    let f = fixture("T-2", proofs());
+    let out = f._t.path().join("out");
+    let (code, r) = loopless(
+        &f,
+        &out,
+        &["--check", "grep -qx ok marker.txt"],
+        "echo nope > marker.txt; echo done",
+    );
+    assert_eq!(code, 0);
+    assert_eq!(r["outcome"]["check"]["result"], "fail");
+    assert_eq!(r["flags"]["claimed_done_check_failed"], true);
+    let ev = std::fs::read_to_string(out.join("events.jsonl")).expect("events");
+    assert!(ev.contains("work.unproven") && !ev.contains("work.done"));
+}
+
+#[test]
+fn no_change_timeout_and_blocked_are_results() {
+    let f = fixture("T-3", proofs());
+    let out = f._t.path().join("out");
+    let (_, r) = loopless(&f, &out, &[], "echo 'nothing to do'");
+    assert!(r["phases"]["change"].is_null() && r["phases"]["settle"].is_null());
+    assert_eq!(r["outcome"]["check"]["result"], "none");
+
+    let f = fixture("T-4", proofs());
+    let out = f._t.path().join("out");
+    let (code, r) = loopless(&f, &out, &["--timeout", "1"], "sleep 30");
+    assert_eq!(code, 0);
+    assert_eq!(r["outcome"]["exit_kind"], "timeout");
+
+    let f = fixture("T-5", proofs());
+    let out = f._t.path().join("out");
+    let (_, r) = loopless(
+        &f,
+        &out,
+        &["--blocked-exit", "75"],
+        "echo 'need a key'; exit 75",
+    );
+    assert_eq!(r["outcome"]["exit_kind"], "error");
+    let ev = std::fs::read_to_string(out.join("events.jsonl")).expect("events");
+    assert!(ev.contains("work.blocked"));
+}
+
+#[test]
+fn the_backend_gets_the_conclusion_once_and_the_state_moves() {
+    let f = fixture("T-6", proofs());
+    let root = f._t.path().join("tracker");
+    std::fs::create_dir_all(&root).expect("root");
+    std::fs::copy(&f.item, root.join("T-6.json")).expect("copy");
+    let out = f._t.path().join("out");
+    let st = Command::new(cargo_bin("loopless"))
+        .args(["run", "T-6", "--backend"])
+        .arg(&root)
+        .args(["--workspace", "full", "--dir"])
+        .arg(&f.work)
+        .arg("--out")
+        .arg(&out)
+        .args([
+            "--check",
+            "grep -qx ok marker.txt",
+            "--",
+            "sh",
+            "-c",
+            "echo ok > marker.txt; echo 'Marker written, check green.'",
+        ])
+        .status()
+        .expect("run");
+    assert!(st.success());
+    let log = std::fs::read_to_string(root.join("T-6.log")).expect("log");
+    assert_eq!(log.matches("Marker written, check green.").count(), 1);
+    assert!(log.contains("\"attention\":\"review\""), "{log}");
+    // Delivering again changes nothing (idempotence).
+    for _ in 0..2 {
+        let d = Command::new(cargo_bin("loopless"))
+            .args(["deliver"])
+            .arg(&out)
+            .arg("--backend")
+            .arg(&root)
+            .status()
+            .expect("deliver");
+        assert!(d.success());
+    }
+    let again = std::fs::read_to_string(root.join("T-6.log")).expect("log");
+    assert_eq!(log, again);
+}
+
+#[test]
+fn hidden_tests_are_applied_after_the_agent_and_a_leak_is_seen() {
+    let f = fixture("T-7", proofs());
+    let ov = f._t.path().join("overlay");
+    std::fs::create_dir_all(&ov).expect("ov");
+    std::fs::write(ov.join("hidden.sh"), "test -f marker.txt\n").expect("hidden");
+    let out = f._t.path().join("out");
+    let (_, r) = loopless(
+        &f,
+        &out,
+        &[
+            "--check",
+            "sh hidden.sh",
+            "--overlay",
+            ov.to_str().expect("p"),
+        ],
+        "echo ok > marker.txt; echo done",
+    );
+    assert_eq!(r["outcome"]["check"]["result"], "pass");
+    assert_eq!(r["flags"]["leak_check"], "clean");
+    assert!(!f.work.join("hidden.sh").exists());
+    // An agent that copies the hidden file into its workspace is caught afterwards.
+    let f = fixture("T-8", proofs());
+    let out = f._t.path().join("out");
+    let cp = format!(
+        "cp {} hidden.sh; echo ok > marker.txt",
+        ov.join("hidden.sh").display()
+    );
+    let (_, r) = loopless(
+        &f,
+        &out,
+        &[
+            "--check",
+            "sh hidden.sh",
+            "--overlay",
+            ov.to_str().expect("p"),
+        ],
+        &cp,
+    );
+    assert_eq!(r["flags"]["leak_check"], "leak");
+}
+
+#[test]
+fn an_item_without_proofs_is_flagged_or_refused() {
+    let f = fixture("T-9", json!([]));
+    let out = f._t.path().join("out");
+    let (code, r) = loopless(&f, &out, &[], "true");
+    assert_eq!(code, 0);
+    assert_eq!(r["flags"]["warnings"][0]["code"], "item_not_ready");
+    let out2 = f._t.path().join("out2");
+    let (code, _) = loopless(&f, &out2, &["--require-ready"], "true");
+    assert_eq!(code, 3);
+    let _ = &f.repo;
+}

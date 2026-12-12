@@ -1,0 +1,5 @@
+{
+  "schema": "loopless.run/0",
+  "item": "item.json",
+  "out": "out"
+}

@@ -1,0 +1,640 @@
+//! `loopless run`: one item, one agent command, one workspace, one session report.
+//!
+//! The agent is never asked anything. The harness reads the clock, the repository and the exit
+//! code, runs the closing check after the agent is gone, and writes `report.json` last.
+
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant, SystemTime};
+
+use anyhow::{Context, Result, anyhow, bail};
+use serde_json::{Value, json};
+
+use super::backend::Files;
+use super::extract;
+use super::hooks::{self, EventCtx};
+use super::item;
+use super::schema;
+use super::util::{digest, git, rfc3339, round3, tree_id};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Worktree,
+    Full,
+    Shallow,
+}
+
+impl Mode {
+    pub fn name(self) -> &'static str {
+        match self {
+            Mode::Worktree => "worktree",
+            Mode::Full => "full",
+            Mode::Shallow => "shallow",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct RunOpts {
+    pub item_file: PathBuf,
+    /// Backend root: the item is `<root>/<item_file>.json` and hooks run after the session.
+    pub backend: Option<PathBuf>,
+    pub run_id: Option<String>,
+    pub repo: Option<String>,
+    pub argv: Vec<String>,
+    pub mode: Mode,
+    pub dir: Option<PathBuf>,
+    pub keep: bool,
+    pub out: PathBuf,
+    pub check: Option<String>,
+    pub overlay: Option<PathBuf>,
+    pub usage: String,
+    pub stdin: String,
+    pub timeout_s: Option<f64>,
+    pub budget_usd: Option<f64>,
+    pub max_turns: Option<u32>,
+    pub require_ready: bool,
+    pub blocked_exit: Option<i64>,
+    pub close_on_pass: bool,
+    pub clean_env: bool,
+}
+
+#[derive(Debug)]
+pub struct RunOutcome {
+    pub report: Value,
+    pub out: PathBuf,
+    /// 0 a session ran, 3 the gate refused, 4 infrastructure.
+    pub code: i32,
+}
+
+/// A hash of what the working tree looks like to `git status`, plus size and mtime of the files
+/// it lists: cheap, and it moves when a file is written again.
+fn observe(dir: &Path) -> String {
+    let head = git(dir, &["rev-parse", "HEAD"]).unwrap_or_default();
+    let st = Command::new("git")
+        .current_dir(dir)
+        .args(["status", "--porcelain=v1", "-z", "-uall"])
+        .output()
+        .map(|o| o.stdout)
+        .unwrap_or_default();
+    let mut s = format!("{head}\n");
+    for entry in st.split(|b| *b == 0).filter(|e| e.len() > 3) {
+        let rel = String::from_utf8_lossy(&entry[3..]).to_string();
+        s.push_str(&String::from_utf8_lossy(entry));
+        if let Ok(m) = std::fs::metadata(dir.join(&rel)) {
+            let t = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_nanos());
+            s.push_str(&format!(":{}:{t}", m.len()));
+        }
+        s.push('\n');
+    }
+    s
+}
+
+fn prepare(o: &RunOpts, repo: &str, base: &str, dir: &Path) -> Result<()> {
+    match o.mode {
+        Mode::Worktree => {
+            let d = dir.to_string_lossy().to_string();
+            git(Path::new(repo), &["worktree", "add", "--detach", &d, base])?;
+        }
+        Mode::Full | Mode::Shallow => {
+            std::fs::create_dir_all(dir)?;
+            git(dir, &["init", "-q"])?;
+            let depth = ["--depth", "1"];
+            let mut a = vec!["fetch", "-q"];
+            if o.mode == Mode::Shallow {
+                a.extend(depth);
+            }
+            a.extend([repo, base]);
+            git(dir, &a)?;
+            git(dir, &["checkout", "-q", "--detach", "FETCH_HEAD"])?;
+        }
+    }
+    Ok(())
+}
+
+fn kill_group(pgid: i32, sig: rustix::process::Signal) {
+    if let Some(p) = rustix::process::Pid::from_raw(pgid) {
+        // The group may be gone already: that is the success case.
+        let _gone = rustix::process::kill_process_group(p, sig);
+    }
+}
+
+fn run_shell(dir: &Path, cmd: &str, timeout: Duration, log: Option<&Path>) -> (Option<i32>, f64) {
+    let t = Instant::now();
+    let out = log.and_then(|p| std::fs::File::create(p).ok());
+    let mut c = Command::new("sh");
+    c.args(["-c", cmd])
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .process_group(0);
+    if let Some(f) = out.and_then(|f| f.try_clone().ok().map(|g| (f, g))) {
+        c.stdout(f.0).stderr(f.1);
+    } else {
+        c.stdout(Stdio::null()).stderr(Stdio::null());
+    }
+    let Ok(mut child) = c.spawn() else {
+        return (None, t.elapsed().as_secs_f64());
+    };
+    let pgid = i32::try_from(child.id()).unwrap_or(0);
+    loop {
+        match child.try_wait() {
+            Ok(Some(s)) => return (s.code(), t.elapsed().as_secs_f64()),
+            Ok(None) if t.elapsed() > timeout => {
+                kill_group(pgid, rustix::process::Signal::KILL);
+                drop(child.wait());
+                return (None, t.elapsed().as_secs_f64());
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(_) => return (None, t.elapsed().as_secs_f64()),
+        }
+    }
+}
+
+fn copy_dir(from: &Path, to: &Path) -> Result<()> {
+    let ok = Command::new("cp")
+        .arg("-a")
+        .arg(from)
+        .arg(to)
+        .status()?
+        .success();
+    if !ok {
+        bail!("cannot copy {}", from.display());
+    }
+    Ok(())
+}
+
+fn overlay_files(dir: &Path, base: &Path, out: &mut Vec<PathBuf>) {
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                overlay_files(&p, base, out);
+            } else if let Ok(rel) = p.strip_prefix(base) {
+                out.push(rel.to_path_buf());
+            }
+        }
+    }
+}
+
+pub fn run(o: &RunOpts) -> Result<RunOutcome> {
+    std::fs::create_dir_all(&o.out)?;
+    let (item_bytes, item): (Vec<u8>, Value) = if let Some(root) = &o.backend {
+        let b = Files::new(root);
+        let id = o.item_file.to_string_lossy().to_string();
+        let bytes = b.raw_item(&id)?;
+        let v = serde_json::from_slice(&bytes)?;
+        (bytes, v)
+    } else {
+        let bytes = std::fs::read(&o.item_file)
+            .with_context(|| format!("cannot read {}", o.item_file.display()))?;
+        let v = serde_json::from_slice(&bytes)?;
+        (bytes, v)
+    };
+    let problems = schema::schema_errors("item", &item)?;
+    if !problems.is_empty() {
+        bail!("item is not valid: {}", problems.join("; "));
+    }
+    let gate = item::gate(&item);
+    let mut warnings: Vec<Value> = Vec::new();
+    if gate["ready"] != true {
+        if o.require_ready {
+            return Ok(RunOutcome {
+                report: json!({"gate": gate}),
+                out: o.out.clone(),
+                code: 3,
+            });
+        }
+        warnings.push(json!({"code": "item_not_ready", "detail": gate.to_string()}));
+    }
+    let item_id = item["id"].as_str().unwrap_or("item").to_string();
+    let run_id = o.run_id.clone().unwrap_or_else(|| {
+        format!(
+            "{item_id}-{}",
+            SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs())
+        )
+    });
+    let backend = o.backend.as_ref().map(Files::new);
+    let hook_defs = o
+        .backend
+        .as_ref()
+        .map(|r| hooks::load_hooks(r, o.close_on_pass, true));
+
+    // Workspace (exit 4 on failure). The base of the item is always the base.
+    let repo = o
+        .repo
+        .clone()
+        .unwrap_or_else(|| item["repo"]["url"].as_str().unwrap_or("").to_string());
+    let base = item["repo"]["base"].as_str().unwrap_or("").to_string();
+    let dir = o.dir.clone().unwrap_or_else(|| {
+        std::env::temp_dir().join(format!("loopless-ws-{run_id}-{}", std::process::id()))
+    });
+    let overlap = match &o.overlay {
+        Some(ov) => {
+            let (a, b) = (ov.canonicalize().unwrap_or(ov.clone()), dir.clone());
+            Some(a.starts_with(&b) || b.starts_with(&a))
+        }
+        None => None,
+    };
+    if overlap == Some(true) {
+        bail!("overlay and workspace overlap (H2)");
+    }
+    let t_prep = Instant::now();
+    if let Err(e) = prepare(o, &repo, &base, &dir) {
+        return Ok(RunOutcome {
+            report: json!({"error": format!("{e:#}")}),
+            out: o.out.clone(),
+            code: 4,
+        });
+    }
+    let prep_s = t_prep.elapsed().as_secs_f64();
+    let head = git(&dir, &["rev-parse", "HEAD"])?;
+    if o.mode == Mode::Shallow && head != base {
+        warnings.push(json!({"code": "base_rewritten", "detail": format!("HEAD is {head}")}));
+    }
+    let commits_at_start: u64 = git(&dir, &["rev-list", "--count", "HEAD"])?
+        .parse()
+        .unwrap_or(1);
+
+    // What the agent is given.
+    let item_path = o.out.join("item.json");
+    let item_md = o.out.join("item.md");
+    std::fs::write(&item_path, &item_bytes)?;
+    std::fs::write(&item_md, item::render_md(&item))?;
+    let run_dir_abs = o.out.canonicalize()?;
+    let started_wall = SystemTime::now();
+
+    let (events_dir, hooks_ready) = (o.out.clone(), backend.is_some());
+    if let (Some(b), Some(h)) = (&backend, &hook_defs) {
+        // The item goes active when the session starts (A13), before the agent runs.
+        let ctx0 = EventCtx {
+            run: &run_id,
+            item: &item_id,
+            message: None,
+            exit_kind: "",
+            exit_code: None,
+            check: "none",
+            blocked_exit: None,
+        };
+        let first = hooks::events(&ctx0)
+            .into_iter()
+            .take(1)
+            .map(|e| e.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        std::fs::write(events_dir.join("events.jsonl"), format!("{first}\n"))?;
+        drop(hooks::deliver(&events_dir, b, h));
+    }
+
+    let tree_start = tree_id(&dir)?;
+    let start_obs = observe(&dir);
+    let t0 = Instant::now();
+    let stdout_file = std::fs::File::create(o.out.join("stdout.raw"))?;
+    let stderr_file = std::fs::File::create(o.out.join("stderr.log"))?;
+    let (prog, args) = o
+        .argv
+        .split_first()
+        .ok_or_else(|| anyhow!("empty agent command"))?;
+    let mut cmd = Command::new(prog);
+    cmd.args(args)
+        .current_dir(&dir)
+        .stdout(stdout_file)
+        .stderr(stderr_file)
+        .process_group(0);
+    if o.clean_env {
+        cmd.env_clear();
+        for k in ["PATH", "HOME", "LANG", "TERM", "TMPDIR"] {
+            if let Ok(v) = std::env::var(k) {
+                cmd.env(k, v);
+            }
+        }
+    }
+    for (k, _) in std::env::vars().filter(|(k, _)| k.starts_with("LOOPLESS_")) {
+        cmd.env_remove(k);
+    }
+    cmd.env("LOOPLESS_ITEM", run_dir_abs.join("item.json"))
+        .env("LOOPLESS_ITEM_MD", run_dir_abs.join("item.md"))
+        .env("LOOPLESS_WORKDIR", &dir)
+        .env("LOOPLESS_BASE", &head);
+    let stdin_data: Option<Vec<u8>> = match o.stdin.as_str() {
+        "item-json" => Some(item_bytes.clone()),
+        "item-md" => Some(item::render_md(&item).into_bytes()),
+        _ => None,
+    };
+    cmd.stdin(if stdin_data.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    });
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            return Ok(RunOutcome {
+                report: json!({"error": format!("cannot start agent: {e}")}),
+                out: o.out.clone(),
+                code: 4,
+            });
+        }
+    };
+    if let (Some(data), Some(mut si)) = (stdin_data, child.stdin.take()) {
+        use std::io::Write;
+        std::thread::spawn(move || {
+            let w = si.write_all(&data);
+            drop(w); // the agent may exit without reading
+        });
+    }
+    let pgid = i32::try_from(child.id()).unwrap_or(0);
+
+    // Observe while it runs.
+    let mut cur = start_obs.clone();
+    let (mut first_change, mut last_change): (Option<f64>, Option<f64>) = (None, None);
+    let timeout = o.timeout_s.map(Duration::from_secs_f64);
+    let mut timed_out = false;
+    let status = loop {
+        match child.try_wait()? {
+            Some(s) => break s,
+            None => {
+                let now = t0.elapsed();
+                if timeout.is_some_and(|t| now >= t) {
+                    timed_out = true;
+                    kill_group(pgid, rustix::process::Signal::TERM);
+                    std::thread::sleep(Duration::from_millis(500));
+                    kill_group(pgid, rustix::process::Signal::KILL);
+                    break child.wait()?;
+                }
+                let s = observe(&dir);
+                if s != cur {
+                    cur = s;
+                    last_change = Some(now.as_secs_f64());
+                    first_change.get_or_insert(now.as_secs_f64());
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+    };
+    let agent_end = t0.elapsed().as_secs_f64();
+    kill_group(pgid, rustix::process::Signal::KILL);
+
+    // Measure the change (H7).
+    if observe(&dir) != cur {
+        last_change = Some(agent_end);
+        first_change.get_or_insert(agent_end);
+    }
+    let tree_end = tree_id(&dir)?;
+    let commits: u64 = git(&dir, &["rev-list", "--count", &format!("{head}..HEAD")])
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    if (tree_end != tree_start || commits > 0) && first_change.is_none() {
+        first_change = Some(agent_end);
+        last_change = Some(agent_end);
+    }
+    let (mut files, mut ins, mut del) = (0u64, 0u64, 0u64);
+    if tree_end != tree_start
+        && let Ok(ns) = git(&dir, &["diff", "--numstat", &tree_start, &tree_end])
+    {
+        for l in ns.lines() {
+            let mut p = l.split('\t');
+            files += 1;
+            ins += p.next().and_then(|x| x.parse::<u64>().ok()).unwrap_or(0);
+            del += p.next().and_then(|x| x.parse::<u64>().ok()).unwrap_or(0);
+        }
+        if let Ok(patch) = git(&dir, &["diff", &tree_start, &tree_end]) {
+            std::fs::write(o.out.join("diff.patch"), patch + "\n")?;
+        }
+    }
+
+    // Proofs, then the closing check on a copy with the overlay (H1, H2, I11).
+    let rest = Duration::from_secs(600);
+    let mut proofs = String::new();
+    for (i, c) in item["acceptance"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+    {
+        let code = match c["proof"]["command"].as_str() {
+            Some(cmd) => {
+                let (code, secs) = run_shell(&dir, cmd, rest, None);
+                json!({"index": i, "id": c["id"], "exit_code": code, "seconds": round3(secs)})
+            }
+            None => json!({"index": i, "id": c["id"], "exit_code": null, "seconds": 0}),
+        };
+        proofs.push_str(&format!("{code}\n"));
+    }
+    if !proofs.is_empty() {
+        std::fs::write(o.out.join("proofs.jsonl"), proofs)?;
+    }
+    let check_cmd = o
+        .check
+        .clone()
+        .or_else(|| item["check"].as_str().map(String::from));
+    let mut leak = "not_run";
+    let (mut check_phase, mut check_result, mut check_code) = (Value::Null, "none", Value::Null);
+    if let Some(cmd) = &check_cmd {
+        let t_check = t0.elapsed().as_secs_f64();
+        let mut check_dir = dir.clone();
+        let copy = o.overlay.as_ref().map(|ov| {
+            let c = std::env::temp_dir()
+                .join(format!("loopless-check-{run_id}-{}", std::process::id()));
+            (ov.clone(), c)
+        });
+        if let Some((ov, c)) = &copy {
+            copy_dir(&dir, c)?;
+            if ov.is_dir() {
+                let mut files_ov = Vec::new();
+                overlay_files(ov, ov, &mut files_ov);
+                leak = "clean";
+                for rel in &files_ov {
+                    if let (Ok(a), Ok(b)) =
+                        (std::fs::read(ov.join(rel)), std::fs::read(dir.join(rel)))
+                        && a == b
+                    {
+                        leak = "leak";
+                    }
+                }
+                copy_dir(&ov.join("."), c)?;
+            } else {
+                let p = ov.to_string_lossy().to_string();
+                git(c, &["apply", &p])?;
+            }
+            check_dir = c.clone();
+        }
+        let (code, _) = run_shell(&check_dir, cmd, rest, Some(&o.out.join("check.log")));
+        if let Some((_, c)) = &copy {
+            drop(std::fs::remove_dir_all(c));
+        }
+        let end_check = t0.elapsed().as_secs_f64();
+        check_phase = json!({"start_s": round3(t_check), "dur_s": round3(end_check - t_check), "source": "observed"});
+        check_result = if code == Some(0) { "pass" } else { "fail" };
+        check_code = json!(code.unwrap_or(-1));
+    }
+    let duration = t0.elapsed().as_secs_f64();
+    if !o.keep {
+        if o.mode == Mode::Worktree {
+            drop(git(
+                Path::new(&repo),
+                &["worktree", "remove", "--force", &dir.to_string_lossy()],
+            ));
+        } else if o.dir.is_none() {
+            drop(std::fs::remove_dir_all(&dir));
+        }
+    }
+
+    // Usage and the final message, from the raw stdout (A3).
+    let raw = std::fs::read(o.out.join("stdout.raw")).unwrap_or_default();
+    let ex = extract::by_name(&o.usage, &raw);
+    let exit_code = status.code().map(i64::from);
+    let claim_detail = ex.claim.as_ref().map(|c| c.1.clone()).unwrap_or_default();
+    let exit_kind = if timed_out {
+        "timeout"
+    } else if status.code().is_none() {
+        "killed"
+    } else if exit_code == Some(0)
+        && !matches!(ex.claim.as_ref().map(|c| c.0.as_str()), Some("failed"))
+    {
+        "done"
+    } else if ["error_max_turns", "error_max_budget_usd"].contains(&claim_detail.as_str())
+        && (o.max_turns.is_some() || o.budget_usd.is_some())
+    {
+        "budget"
+    } else {
+        "error"
+    };
+    let claim_infra = ex.claim.as_ref().is_some_and(|c| c.0 == "infra");
+    if exit_kind == "error" && exit_code == Some(0) {
+        warnings.push(json!({"code": "claim_failed", "detail": claim_detail}));
+    }
+    // `done` needs exit 0, and `error` a non-zero exit: an agent that exits 0 but claims failure
+    // is recorded as done with a warning, its claim never overrides the evidence (A7).
+    let exit_kind = if exit_kind == "error" && exit_code == Some(0) {
+        "done"
+    } else {
+        exit_kind
+    };
+
+    let (c_orient, c_change, c_settle) = match first_change {
+        None => (agent_end, None, None),
+        Some(fc) => {
+            let lc = last_change.unwrap_or(fc).min(agent_end).max(fc);
+            (fc, Some((fc, lc - fc)), Some((lc, agent_end - lc)))
+        }
+    };
+    let ph =
+        |s: f64, d: f64| json!({"start_s": round3(s), "dur_s": round3(d), "source": "observed"});
+    let phases = json!({
+        "orient": ph(0.0, c_orient),
+        "change": c_change.map_or(Value::Null, |(s, d)| ph(s, d)),
+        "settle": c_settle.map_or(Value::Null, |(s, d)| ph(s, d)),
+        "check": check_phase,
+    });
+    // Phases must be contiguous after rounding (R1): rebuild each start from the previous end.
+    let mut phases = phases;
+    if let (Some(oe), Some(cd)) = (
+        phases["orient"]["dur_s"].as_f64(),
+        phases["change"]["dur_s"].as_f64(),
+    ) {
+        phases["change"]["start_s"] = json!(oe);
+        phases["settle"]["start_s"] = json!(round3(oe + cd));
+    }
+
+    let item_closed: Value = if backend.is_some() {
+        json!(o.close_on_pass && check_result == "pass")
+    } else {
+        Value::Null
+    };
+    let claimed = item_closed.as_bool().unwrap_or(exit_kind == "done");
+    let message = ex.final_message.clone();
+    let conclusion = message.as_ref().map_or(Value::Null, |m| {
+        let t: String = m.chars().take(4000).collect();
+        json!({"text": t, "truncated": m.chars().count() > 4000})
+    });
+    let overlap_flag = overlap.map_or(Value::Null, Value::Bool);
+    let mut report = json!({
+        "schema": "loopless.session/0",
+        "run": {"id": run_id, "started": rfc3339(started_wall),
+                "ended": rfc3339(started_wall + Duration::from_secs_f64(duration)),
+                "duration_s": round3(duration)},
+        "item": {"id": item_id, "title": item["title"], "digest": digest(&item_bytes)},
+        "harness": {"name": "loopless", "version": env!("CARGO_PKG_VERSION")},
+        "agent": {"name": Path::new(prog).file_name().map_or(prog.clone(), |n| n.to_string_lossy().to_string()),
+                  "model": null, "command_digest": digest(o.argv.join("\0").as_bytes()),
+                  "adapter": ex.adapter},
+        "workspace": {"mode": o.mode.name(), "prep_s": round3(prep_s), "base_sha": base, "commits_at_start": commits_at_start},
+        "phases": phases,
+        "outcome": {"exit_code": exit_code, "exit_kind": exit_kind, "item_closed": item_closed,
+                    "check": {"result": check_result, "exit_code": check_code},
+                    "change": {"tree_start": tree_start, "tree_end": tree_end, "files": files,
+                               "insertions": ins, "deletions": del, "commits": commits},
+                    "conclusion": conclusion},
+        "usage": ex.usage,
+        "limits": {"timeout_s": o.timeout_s, "budget_usd": o.budget_usd, "max_turns": o.max_turns},
+        "flags": {"claimed_done_check_failed": claimed && check_result == "fail",
+                  "leak_check": leak, "workspace_overlap": overlap_flag, "warnings": warnings},
+    });
+    if let Some(g) = item.get("group") {
+        report["group"] = g.clone();
+    }
+    if claim_infra {
+        return Ok(RunOutcome {
+            report,
+            out: o.out.clone(),
+            code: 4,
+        });
+    }
+    let probs = schema::check_as("session", &report)?;
+    if !probs.is_empty() {
+        std::fs::write(
+            o.out.join("report.invalid.json"),
+            serde_json::to_string_pretty(&report)?,
+        )?;
+        bail!("the report breaks the contract: {}", probs.join("; "));
+    }
+
+    // Events, then the report last (H9), then the hooks (E6).
+    let ctx = EventCtx {
+        run: report["run"]["id"].as_str().unwrap_or(""),
+        item: &item_id,
+        message: message.as_deref(),
+        exit_kind,
+        exit_code,
+        check: check_result,
+        blocked_exit: o.blocked_exit,
+    };
+    let evs = hooks::events(&ctx);
+    std::fs::write(
+        o.out.join("events.jsonl"),
+        evs.iter().map(|e| format!("{e}\n")).collect::<String>(),
+    )?;
+    std::fs::write(
+        o.out.join("run.json"),
+        serde_json::to_string_pretty(&json!({
+            "schema": "loopless.run/0", "run_id": report["run"]["id"], "item": item_path.to_string_lossy(),
+            "agent": {"command": o.argv, "usage": o.usage, "stdin": o.stdin},
+            "out": o.out.to_string_lossy(),
+        }))?,
+    )?;
+    let tmp = o.out.join("report.json.tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(&report)? + "\n")?;
+    std::fs::rename(&tmp, o.out.join("report.json"))?;
+    if hooks_ready && let Some(b) = &backend {
+        let defs = hooks::load_hooks(
+            o.backend.as_deref().unwrap_or(Path::new(".")),
+            o.close_on_pass,
+            check_result == "pass",
+        );
+        drop(hooks::deliver(&o.out, b, &defs));
+    }
+    Ok(RunOutcome {
+        report,
+        out: o.out.clone(),
+        code: 0,
+    })
+}

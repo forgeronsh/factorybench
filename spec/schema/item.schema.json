@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:loopless:item:0",
+  "title": "loopless work item, version 0",
+  "description": "The one work item that enters the harness. Everything in it may be shown to the agent (rule I2). See spec/item.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "id",
+    "title",
+    "intention",
+    "repo"
+  ],
+  "properties": {
+    "schema": {
+      "const": "loopless.item/0"
+    },
+    "id": {
+      "description": "Opaque, stable id given by the backend. Never parsed (I1).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "intention": {
+      "description": "Free text from the ticket writer. Length bounds of the intake gate are in I10, not here.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20000
+    },
+    "acceptance": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "$ref": "#/$defs/criterion"
+      }
+    },
+    "repo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "base"
+      ],
+      "properties": {
+        "url": {
+          "description": "Git URL or local path of a repository that contains base.",
+          "type": "string",
+          "minLength": 1
+        },
+        "base": {
+          "description": "Full commit id (SHA-1 or SHA-256), never abbreviated (I4).",
+          "type": "string",
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+        }
+      }
+    },
+    "check": {
+      "description": "Visible check command, run from the repository root. The agent may run it. Not the closing check of the run (I3).",
+      "type": "string",
+      "minLength": 1
+    },
+    "group": {
+      "description": "Opaque reference to a larger unit (delivery, project, batch). Never resolved by the harness (I9).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "refs": {
+      "description": "Links only. Never fetched by the harness (I7).",
+      "type": "array",
+      "maxItems": 50,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9+.-]*:\\S+$"
+      }
+    },
+    "labels": {
+      "type": "array",
+      "maxItems": 50,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    },
+    "limits": {
+      "description": "Suggested limits. The run request decides (I6).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeout_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_turns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "budget_usd": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "x": {
+      "description": "Extension object: backend-native fields. Never required by a consumer.",
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "criterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "description": "Unique within the item when given (I8).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,32}$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "proof": {
+          "$ref": "#/$defs/proof"
+        }
+      }
+    },
+    "proof": {
+      "description": "Either a command the harness runs after the agent (exit 0 = met), or a statement of what an observer sees. Exactly one.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "command"
+          ],
+          "properties": {
+            "command": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "observe"
+          ],
+          "properties": {
+            "observe": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          }
+        }
+      ]
+    }
+  }
+}

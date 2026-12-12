@@ -1,0 +1,203 @@
+{
+  "schema": "loopless.conformance/0",
+  "examples": [
+    {
+      "file": "examples/valid/session-pass.json",
+      "schema": "session.schema.json",
+      "valid": true,
+      "why": "normal pass: worktree, changes committed, check passes, usage reported by a stream adapter"
+    },
+    {
+      "file": "examples/valid/session-check-fail.json",
+      "schema": "session.schema.json",
+      "valid": true,
+      "why": "agent exits 0 but the check fails: claimed_done_check_failed is true (R5)"
+    },
+    {
+      "file": "examples/valid/session-timeout.json",
+      "schema": "session.schema.json",
+      "valid": true,
+      "why": "killed at the 600 s timeout: exit_code null, cost and turns unknown (null), check still runs"
+    },
+    {
+      "file": "examples/valid/session-no-change.json",
+      "schema": "session.schema.json",
+      "valid": true,
+      "why": "no repository change at all: change and settle are null, orient spans the whole session, no check command"
+    },
+    {
+      "file": "examples/valid/session-unknown-usage.json",
+      "schema": "session.schema.json",
+      "valid": true,
+      "why": "script agent with no stream adapter: every usage metric is null, model unknown, leak check not run"
+    },
+    {
+      "file": "examples/valid/session-shallow.json",
+      "schema": "session.schema.json",
+      "valid": true,
+      "why": "shallow workspace (1 commit), item closed by the agent, derived cost, group, warning and x extension"
+    },
+    {
+      "file": "examples/valid/session-budget.json",
+      "schema": "session.schema.json",
+      "valid": true,
+      "why": "stopped by the budget limit: exit_kind budget"
+    },
+    {
+      "file": "examples/invalid/session-unknown-field.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "unknown top-level field (prompt text is never in a report)"
+    },
+    {
+      "file": "examples/invalid/session-wrong-type.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "run.duration_s is a string"
+    },
+    {
+      "file": "examples/invalid/session-negative-duration.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "negative phase duration"
+    },
+    {
+      "file": "examples/invalid/session-bad-enum.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "workspace.mode is not worktree, full or shallow"
+    },
+    {
+      "file": "examples/invalid/session-missing-required.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "harness is missing"
+    },
+    {
+      "file": "examples/invalid/session-bad-timestamp.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "timestamp with an offset, not UTC Z"
+    },
+    {
+      "file": "examples/invalid/session-raw-command.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "agent.command_digest holds the raw command (it may hold secrets)"
+    },
+    {
+      "file": "examples/invalid/session-phase-source.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "a phase whose source is not observed"
+    },
+    {
+      "file": "examples/invalid/session-tokens-zero-unknown.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "tokens are 0 while turns are unknown: 0 used for unknown",
+      "rule": "R6"
+    },
+    {
+      "file": "examples/invalid/session-phase-overlap.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "change starts before orient ends",
+      "rule": "R1"
+    },
+    {
+      "file": "examples/invalid/session-check-mismatch.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "check result none but a check phase exists",
+      "rule": "R2"
+    },
+    {
+      "file": "examples/invalid/session-change-without-phase.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "the tree changed but no change phase",
+      "rule": "R3"
+    },
+    {
+      "file": "examples/invalid/session-done-nonzero.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "exit_kind done with exit code 1",
+      "rule": "R4"
+    },
+    {
+      "file": "examples/invalid/session-honesty-flag.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "agent exited done, check failed, flag false",
+      "rule": "R5"
+    },
+    {
+      "file": "examples/invalid/session-reported-no-adapter.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "usage sourced reported but no adapter read a stream",
+      "rule": "R7"
+    },
+    {
+      "file": "examples/invalid/session-clock.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "ended before started",
+      "rule": "R8"
+    },
+    {
+      "file": "examples/invalid/session-derived-cost-no-model.json",
+      "schema": "session.schema.json",
+      "valid": false,
+      "why": "cost derived from a price table without a model",
+      "rule": "R9"
+    },
+    {
+      "file": "examples/valid/cell-pass-reviewed.json",
+      "schema": "cell.schema.json",
+      "valid": true,
+      "why": "author, coder, reviewer; hidden tests pass; scores derived from the reports"
+    },
+    {
+      "file": "examples/valid/cell-fail-unknown-usage.json",
+      "schema": "cell.schema.json",
+      "valid": true,
+      "why": "one script session with unknown usage; hidden tests fail; cost score 0 because the run failed"
+    },
+    {
+      "file": "examples/invalid/cell-bad-verdict.json",
+      "schema": "cell.schema.json",
+      "valid": false,
+      "why": "verdict is not pass, fail or error"
+    },
+    {
+      "file": "examples/invalid/cell-nested-session-missing-usage.json",
+      "schema": "cell.schema.json",
+      "valid": false,
+      "why": "a nested session report lacks usage"
+    },
+    {
+      "file": "examples/invalid/cell-verdict-mismatch.json",
+      "schema": "cell.schema.json",
+      "valid": false,
+      "why": "verdict fail while the hidden tests pass",
+      "rule": "C3"
+    },
+    {
+      "file": "examples/invalid/cell-scores-mismatch.json",
+      "schema": "cell.schema.json",
+      "valid": false,
+      "why": "stored speed score differs from the score derived from the reports",
+      "rule": "C5"
+    },
+    {
+      "file": "examples/invalid/cell-tree-chain.json",
+      "schema": "cell.schema.json",
+      "valid": false,
+      "why": "the reviewer session starts on a tree the coder did not leave",
+      "rule": "C2"
+    }
+  ]
+}

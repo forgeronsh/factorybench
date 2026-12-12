@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:loopless:hook:0",
+  "title": "loopless.hook/0 : an event emitted by the harness",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "event_id",
+    "kind",
+    "at",
+    "run",
+    "item",
+    "payload"
+  ],
+  "properties": {
+    "schema": {
+      "const": "loopless.hook/0"
+    },
+    "event_id": {
+      "description": "Deterministic: sha256 hex of run id, a colon and kind, first 16 characters. Same run and kind give the same id (idempotence key).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "kind": {
+      "enum": [
+        "session.started",
+        "agent.exited",
+        "check.finished",
+        "work.done",
+        "work.unproven",
+        "work.blocked",
+        "work.failed",
+        "session.finished"
+      ]
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "run": {
+      "type": "string"
+    },
+    "item": {
+      "type": "string"
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message",
+        "report"
+      ],
+      "properties": {
+        "message": {
+          "description": "Verbatim agent final message, or null. The ONLY text a backend should post as activity.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4000
+        },
+        "report": {
+          "description": "Path of the session report, relative to the out dir, or null before it exists.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exit_kind": {
+          "enum": [
+            "done",
+            "error",
+            "timeout",
+            "killed",
+            "budget",
+            null
+          ]
+        },
+        "check": {
+          "enum": [
+            "pass",
+            "fail",
+            "none",
+            null
+          ]
+        },
+        "attention": {
+          "description": "Human-facing state hint for the backend: review, blocked, failed, unproven.",
+          "enum": [
+            "review",
+            "blocked",
+            "failed",
+            "unproven",
+            null
+          ]
+        }
+      }
+    },
+    "x": {
+      "type": "object"
+    }
+  }
+}
