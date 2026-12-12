@@ -1,0 +1,314 @@
+//! The commands that run things: `run`, `resume`, `report`, `doctor`, `tasks`.
+
+use std::io::IsTerminal;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use anyhow::{Context, Result, bail};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use crate::cli::{ReportCmd, ResumeCmd, RunArgs, RunCmd, ShowArgs};
+use crate::config::{AgentKind, Config};
+use crate::engine::{Control, RunSummary};
+use crate::events::Event;
+use crate::matrix::{self, Task};
+use crate::report;
+use crate::runner::{self, Mode};
+use crate::scoring::RunRow;
+use crate::store::{CellResult, Store};
+use crate::ui::{self, UiKind};
+
+pub async fn run(cmd: RunCmd) -> Result<ExitCode> {
+    let cfg = cmd.args.config()?;
+    let mode = match (cmd.resume, cmd.force) {
+        (false, _) => Mode::Fresh,
+        (true, false) => Mode::Resume,
+        (true, true) => Mode::Force,
+    };
+    go(cfg, mode, &cmd.show).await
+}
+
+pub async fn resume(cmd: ResumeCmd) -> Result<ExitCode> {
+    let store = Store::open(&cmd.out)?;
+    let manifest = store
+        .load_manifest()?
+        .with_context(|| format!("{} holds no run (no run.json)", cmd.out.display()))?;
+    let mut cfg = manifest.config;
+    cfg.out = cmd.out;
+    if let Some(n) = cmd.max_cells {
+        cfg.concurrency.cells = n;
+    }
+    go(
+        cfg,
+        if cmd.force { Mode::Force } else { Mode::Resume },
+        &cmd.show,
+    )
+    .await
+}
+
+async fn go(cfg: Config, mode: Mode, show: &ShowArgs) -> Result<ExitCode> {
+    let cfg_tasks_dir = cfg.tasks_dir.clone();
+    let parallel = cfg.concurrency.cells;
+    let name = cfg.name.clone();
+    let prepared = runner::build(cfg, mode)?;
+    for w in &prepared.warnings {
+        eprintln!("fb: {w}");
+    }
+    let store = prepared.store.clone();
+    let kind = match show.ui {
+        UiKind::Auto if std::io::stdout().is_terminal() => UiKind::Tui,
+        UiKind::Auto => UiKind::Plain,
+        k => k,
+    };
+
+    let (tx, rx) = mpsc::unbounded_channel::<Event>();
+    let cancel = CancellationToken::new();
+    let control = Arc::new(Control::default());
+    spawn_signal_handler(cancel.clone());
+
+    let ui_task = match kind {
+        UiKind::Tui => {
+            let (c, k) = (cancel.clone(), Arc::clone(&control));
+            tokio::task::spawn_blocking(move || ui::tui::run(rx, c, k, parallel))
+        }
+        UiKind::Plain => {
+            let verbose = show.verbose;
+            tokio::task::spawn_blocking(move || {
+                tokio::runtime::Handle::current().block_on(ui::plain::run(rx, verbose, parallel));
+                Ok(())
+            })
+        }
+        UiKind::Json => tokio::task::spawn_blocking(move || {
+            tokio::runtime::Handle::current().block_on(ui::json::run(rx));
+            Ok(())
+        }),
+        UiKind::Quiet | UiKind::Auto => tokio::task::spawn_blocking(move || {
+            let mut rx = rx;
+            while rx.blocking_recv().is_some() {}
+            Ok(())
+        }),
+    };
+    let summary = prepared.execute(tx, cancel.clone(), control).await;
+    ui_task.await.context("the UI stopped")??;
+
+    finish(
+        &store,
+        &name,
+        &cfg_tasks_dir,
+        &summary,
+        kind != UiKind::Json,
+    )
+}
+
+fn spawn_signal_handler(cancel: CancellationToken) {
+    tokio::spawn(async move {
+        let mut presses = 0;
+        loop {
+            if tokio::signal::ctrl_c().await.is_err() {
+                return;
+            }
+            presses += 1;
+            if presses == 1 {
+                eprintln!(
+                    "\nfb: stopping the sessions, results are kept (Ctrl-C again to quit now). Continue with `fb resume`."
+                );
+                cancel.cancel();
+            } else {
+                std::process::exit(130);
+            }
+        }
+    });
+}
+
+/// Writes the reports and prints the end of a run; the exit code says how it went.
+fn finish(
+    store: &Store,
+    name: &str,
+    tasks_dir: &Path,
+    summary: &RunSummary,
+    print: bool,
+) -> Result<ExitCode> {
+    let (results, _) = store.load_results()?;
+    let all: Vec<CellResult> = results.into_values().collect();
+    let tasks = matrix::load_tasks(tasks_dir).unwrap_or_default();
+    let rows = rows_of(&all, &tasks);
+    let rep = report::build(name, &rows, &all);
+    std::fs::write(store.root.join("report.md"), rep.markdown(&rows))?;
+    std::fs::write(store.root.join("report.json"), rep.json())?;
+    if print {
+        if rows.is_empty() {
+            println!("\nNo finished cell yet.");
+        } else {
+            println!("{}", rep.terminal());
+        }
+        println!(
+            "Reports: {}/report.md, report.json; rows: runs.jsonl",
+            store.root.display()
+        );
+    }
+    if summary.cancelled {
+        println!(
+            "Cancelled with {} cell(s) unfinished. Continue: fb resume {}",
+            summary.stopped,
+            store.root.display()
+        );
+        return Ok(ExitCode::from(130));
+    }
+    if summary.budget_stop {
+        println!(
+            "Stopped by the budget with {} cell(s) not run. Raise it and `fb resume {}`.",
+            summary.stopped,
+            store.root.display()
+        );
+        return Ok(ExitCode::from(3));
+    }
+    Ok(if summary.error > 0 {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+fn rows_of(results: &[CellResult], tasks: &[Task]) -> Vec<RunRow> {
+    let mut rows: Vec<RunRow> = results.iter().filter_map(|r| r.row.clone()).collect();
+    for r in &mut rows {
+        r.apply_scope(tasks);
+    }
+    rows.sort_by(|a, b| {
+        (a.run, &a.task, &a.method, &a.model).cmp(&(b.run, &b.task, &b.method, &b.model))
+    });
+    rows
+}
+
+pub fn report_cmd(cmd: ReportCmd) -> Result<ExitCode> {
+    let tasks = matrix::load_tasks(&cmd.tasks_dir).unwrap_or_default();
+    let (rows, all, name, dir): (Vec<RunRow>, Vec<CellResult>, String, Option<PathBuf>) =
+        if cmd.path.is_dir() {
+            let store = Store::open(&cmd.path)?;
+            let (results, _) = store.load_results()?;
+            let all: Vec<CellResult> = results.into_values().collect();
+            let name = store
+                .load_manifest()?
+                .map_or_else(|| "run".to_owned(), |m| m.name);
+            (rows_of(&all, &tasks), all, name, Some(cmd.path.clone()))
+        } else {
+            // A runs.jsonl, from this tool or from report.py.
+            let text = std::fs::read_to_string(&cmd.path)
+                .with_context(|| format!("cannot read {}", cmd.path.display()))?;
+            let mut rows = Vec::new();
+            for (i, l) in text
+                .lines()
+                .enumerate()
+                .filter(|(_, l)| !l.trim().is_empty())
+            {
+                let mut r: RunRow = serde_json::from_str(l)
+                    .with_context(|| format!("line {} is not a run", i + 1))?;
+                r.apply_scope(&tasks);
+                if r.model.is_empty() {
+                    r.model = "unknown".to_owned();
+                }
+                rows.push(r);
+            }
+            let name = cmd
+                .path
+                .file_stem()
+                .map_or_else(|| "runs".to_owned(), |s| s.to_string_lossy().into_owned());
+            (rows, vec![], name, None)
+        };
+    if rows.is_empty() {
+        bail!("no finished run in {}", cmd.path.display());
+    }
+    let rep = report::build(&name, &rows, &all);
+    if cmd.json {
+        println!("{}", rep.json());
+    } else {
+        println!("{}", rep.terminal());
+    }
+    if let (Some(dir), false) = (dir, cmd.no_files) {
+        std::fs::write(dir.join("report.md"), rep.markdown(&rows))?;
+        std::fs::write(dir.join("report.json"), rep.json())?;
+        if !cmd.json {
+            println!("Wrote {}/report.md and report.json", dir.display());
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+pub fn tasks_cmd(dir: &Path) -> Result<ExitCode> {
+    for t in matrix::load_tasks(dir)? {
+        println!("{:<44} tier {} {}", t.id, t.tier, t.lang);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Checks what a real run needs, and says what is missing.
+pub async fn doctor(args: &RunArgs) -> Result<ExitCode> {
+    let mut cfg = args.config().or_else(|_| {
+        let mut c = Config::default();
+        c.finish()?;
+        Ok::<Config, anyhow::Error>(c)
+    })?;
+    if args.agent.is_none() && args.config.is_none() {
+        cfg.agent = AgentKind::Claude;
+    }
+    let mut bad = 0;
+    let mut check = |ok: bool, what: &str, fix: &str| {
+        println!("{} {what}", if ok { "ok     " } else { "MISSING" });
+        if !ok {
+            println!("         {fix}");
+            bad += 1;
+        }
+    };
+    let which = |p: &str| {
+        std::env::var_os("PATH")
+            .is_some_and(|paths| std::env::split_paths(&paths).any(|d| d.join(p).exists()))
+    };
+    check(
+        which(&cfg.claude.binary) || Path::new(&cfg.claude.binary).exists(),
+        &format!("`{}` on PATH", cfg.claude.binary),
+        "install Claude Code: https://code.claude.com/docs/en/quickstart",
+    );
+    check(
+        std::env::var_os("ANTHROPIC_API_KEY").is_some()
+            || std::env::var_os("CLAUDE_CODE_OAUTH_TOKEN").is_some()
+            || Path::new(&std::env::var("HOME").unwrap_or_default())
+                .join(".claude")
+                .exists(),
+        "authentication (ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN or a `claude auth login`)",
+        "run `claude auth login`, or export ANTHROPIC_API_KEY (needed by --bare)",
+    );
+    check(
+        cfg.bench.program.exists(),
+        &format!("the harness {}", cfg.bench.program.display()),
+        "run fb from the factorybench checkout, or give --bench",
+    );
+    let hidden = cfg
+        .bench
+        .hidden
+        .clone()
+        .or_else(|| std::env::var_os("FACTORYBENCH_HIDDEN").map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("hidden"));
+    check(
+        hidden.join("tasks").exists(),
+        &format!("the hidden pack at {}", hidden.display()),
+        "get the private pack and set FACTORYBENCH_HIDDEN or --hidden (see README)",
+    );
+    check(
+        which("git") && which("python3"),
+        "git and python3",
+        "the harness needs both",
+    );
+    check(
+        cfg.tasks_dir.exists(),
+        &format!("tasks in {}", cfg.tasks_dir.display()),
+        "run fb from the factorybench checkout",
+    );
+    if bad > 0 {
+        println!("\n{bad} thing(s) to fix before a real run. `--agent mock` needs none of them.");
+        return Ok(ExitCode::from(1));
+    }
+    println!("\nReady. Try: fb plan -m raw -t ts-01* then fb run -m raw -t ts-01* --runs 1");
+    Ok(ExitCode::SUCCESS)
+}
