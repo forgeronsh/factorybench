@@ -7,6 +7,7 @@ pub mod engine;
 pub mod events;
 pub mod exec;
 pub mod matrix;
+pub mod prompt;
 pub mod report;
 pub mod runner;
 pub mod scoring;

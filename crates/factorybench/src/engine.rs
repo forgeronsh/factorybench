@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use tokio::sync::{Notify, Semaphore, mpsc};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
@@ -617,63 +617,18 @@ impl Engine {
             .timeout_secs
             .map_or(remaining, |t| Duration::from_secs(t).min(remaining));
 
-        let dir = &cx.dir;
-        let tickets = dir.join("tickets");
-        let ticket = tickets.join(format!("{}.md", cell.task));
-        let mut values: BTreeMap<&str, String> = BTreeMap::new();
-        let p = |p: &std::path::Path| p.to_string_lossy().into_owned();
-        values.insert("task", cell.task.clone());
-        values.insert("run", p(dir));
-        values.insert("repo", p(&dir.join("repo")));
-        values.insert("tickets", p(&tickets));
-        values.insert("ticket", p(&ticket));
-        values.insert("n", cell.run.to_string());
-        values.insert("round", round.to_string());
-        values.insert("branch", format!("nf-{}", cell.run));
-        values.insert(
-            "instructions",
-            method.instructions.get(role).cloned().unwrap_or_default(),
-        );
-        values.insert("model", model.clone());
-        values.insert(
-            "review",
-            p(&tickets.join(format!("{}.Review.md", cell.task))),
-        );
-        values.insert(
-            "comments",
-            p(&tickets.join(format!("{}.comments.md", cell.task))),
-        );
-        values.insert("report", p(&tickets.join(format!("{}.raw.md", cell.task))));
-        values.insert("ticket_out", p(&dir.join("ticket-out.md")));
-        for (k, v) in &method.vars {
-            values.insert(k.as_str(), v.clone());
-        }
-        let prompt = text::render(&role_spec.prompt, &values)
-            .map_err(|e| anyhow!("roles.{role}.prompt {e}"))?;
-        let add_dirs = role_spec
-            .add_dirs
-            .iter()
-            .map(|d| {
-                text::render(d, &values)
-                    .map(PathBuf::from)
-                    .map_err(|e| anyhow!("roles.{role}.add_dirs {e}"))
-            })
-            .collect::<Result<Vec<_>>>()?;
-        let instructions = method
-            .instructions
-            .get(role)
-            .filter(|s| !s.trim().is_empty())
-            .cloned();
+        let rendered =
+            crate::prompt::render_role(method, &cell.task, cell.run, role, round, &cx.dir, &model)?;
         let req = AgentRequest {
             cell_id: id.clone(),
             role: role.to_owned(),
             round,
             attempt: cx.attempt,
             model: model.clone(),
-            prompt,
-            system_append: instructions,
-            cwd: dir.join("repo"),
-            add_dirs,
+            prompt: rendered.prompt,
+            system_append: rendered.system,
+            cwd: cx.dir.join("repo"),
+            add_dirs: rendered.add_dirs,
             max_turns: role_spec.max_turns,
             max_budget_usd: role_spec.max_budget_usd,
             allowed_tools: role_spec.allowed_tools.clone(),

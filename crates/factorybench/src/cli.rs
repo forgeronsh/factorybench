@@ -38,6 +38,8 @@ pub enum Command {
     },
     /// Check that what a real run needs is there: claude, the harness, the hidden pack.
     Doctor(RunArgs),
+    /// Print the prompt of a role for a cell, for a skill that drives subagents by hand.
+    Prompt(PromptCmd),
     /// Check method specs, and the files they read.
     Validate {
         /// Spec files or names (`old` is `methods/old.toml`). Default: every spec of `methods/`.
@@ -57,6 +59,28 @@ pub struct RunCmd {
     /// With --resume: continue even if a method changed since.
     #[arg(long)]
     pub force: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct PromptCmd {
+    /// Method spec file or name.
+    pub method: String,
+    pub task: String,
+    /// author, coder, reviewer, fixer…
+    pub role: String,
+    /// The run directory made by `./bench prepare`.
+    #[arg(long)]
+    pub run_dir: PathBuf,
+    /// Run number (names the branch nf-<n>).
+    #[arg(short, long, default_value_t = 1)]
+    pub n: u32,
+    #[arg(long, default_value_t = 1)]
+    pub round: u32,
+    #[arg(short = 'M', long, default_value = "sonnet")]
+    pub model: String,
+    /// JSON instead of text.
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -389,5 +413,51 @@ pub fn validate(methods: &[String]) -> Result<()> {
     if bad > 0 {
         bail!("{bad} spec(s) with a problem");
     }
+    Ok(())
+}
+
+pub fn prompt(cmd: &PromptCmd) -> Result<()> {
+    let base = std::env::current_dir()?;
+    let spec = MethodSpec::load(&method_path(&cmd.method, &base))?;
+    let (m, _) = crate::engine::LoadedMethod::load(spec, &env_lookup, false)?;
+    let role = m
+        .spec
+        .roles
+        .get(&cmd.role)
+        .with_context(|| format!("method {} has no role {}", m.spec.name, cmd.role))?;
+    let model = role.model.clone().unwrap_or_else(|| cmd.model.clone());
+    let r = crate::prompt::render_role(
+        &m,
+        &cmd.task,
+        cmd.n,
+        &cmd.role,
+        cmd.round,
+        &cmd.run_dir,
+        &model,
+    )?;
+    if cmd.json {
+        let v = serde_json::json!({
+            "model": model, "prompt": r.prompt, "system": r.system,
+            "add_dirs": r.add_dirs, "max_turns": role.max_turns, "max_budget_usd": role.max_budget_usd,
+            "allowed_tools": role.allowed_tools,
+        });
+        println!("{}", serde_json::to_string_pretty(&v)?);
+        return Ok(());
+    }
+    println!("MODEL: {model}");
+    if !r.add_dirs.is_empty() {
+        println!(
+            "ALSO READABLE: {}",
+            r.add_dirs
+                .iter()
+                .map(|d| d.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    if let Some(sys) = &r.system {
+        println!("\n=== METHOD INSTRUCTIONS (give them to the agent before the prompt) ===\n{sys}");
+    }
+    println!("=== PROMPT ===\n{}", r.prompt);
     Ok(())
 }
