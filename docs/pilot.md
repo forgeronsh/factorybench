@@ -77,6 +77,20 @@ of the item, so a reviewer agent applies the patch first (`examples/agents/revie
 - Nothing here writes to a tracker. A pilot that reports to Linear does it itself from `status`
   and `result`, or a plugin does it from hooks.
 
+## Giving the agent documents
+
+An item can list `resources`: local files (a design document, a decision, a mockup image) with a
+`name`, a `path` (relative to the item file's folder, or absolute), an optional `sha256` and a
+one-line `note`. Before the agent starts they are copied, read only, to `<run>/resources/`,
+outside the workspace so they never count as the change; the agent gets the folder in
+`$LOOPLESS_RESOURCES` and the list in its item text. Nothing is fetched from a network, so a run
+needs no access to your infrastructure: whoever builds the item (you, a pilot, a plugin) puts
+the files on disk first. A missing file, a wrong hash or a file over 10 MiB (50 MiB in all)
+refuses the run. Images are read by the agent's file tool. The session report's `resources` says
+what was given and whether a Read call on each was seen (`read`: true, false, or null when the
+adapter cannot tell; a shell `cat` is not seen). Small documents can also go whole in the
+`intention`; resources are for the ones that are long or not text.
+
 ## Isolation of the agent
 
 An agent started from your account inherits your account: user settings, MCP servers, plugins,

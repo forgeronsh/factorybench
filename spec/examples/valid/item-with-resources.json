@@ -1,0 +1,31 @@
+{
+  "schema": "loopless.item/0",
+  "id": "DES-4",
+  "title": "Build the settings page from the design",
+  "intention": "Build the settings page described in the design document, with the layout of the mockup. Keep the existing form components and the existing routes.",
+  "acceptance": [
+    {
+      "text": "the page renders the three sections of the design",
+      "proof": {
+        "observe": "open /settings: Profile, Notifications, Danger zone, in this order"
+      }
+    }
+  ],
+  "repo": {
+    "url": "/srv/git/app",
+    "base": "5fb179d51384301ffb66b48e213863a27cadd1ff"
+  },
+  "resources": [
+    {
+      "name": "settings-design.md",
+      "path": "design/settings.md",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "note": "The design decision for this page. Binding."
+    },
+    {
+      "name": "settings-mockup.png",
+      "path": "/srv/drive/mockups/settings.png",
+      "note": "Mockup of the page, read it as an image."
+    }
+  ]
+}

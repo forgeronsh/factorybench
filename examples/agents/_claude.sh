@@ -11,6 +11,8 @@
 # `$1` is the tools, `$2` the allowed tool patterns, the rest are passed to claude.
 isolated_claude() {
   tools="$1"; allowed="$2"; shift 2
+  # The item's resources (read only, outside the workspace) are the one extra folder it may read.
+  if [ -n "${LOOPLESS_RESOURCES:-}" ]; then set -- "$@" --add-dir "$LOOPLESS_RESOURCES"; fi
   exec claude -p --output-format stream-json --verbose \
     --setting-sources project --strict-mcp-config --disable-slash-commands \
     --tools "$tools" --allowedTools "$allowed" \

@@ -250,6 +250,25 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
     if overlap == Some(true) {
         bail!("overlay and workspace overlap (H2)");
     }
+    // Resources are staged before anything is cloned: a missing file refuses the run (I12).
+    std::fs::create_dir_all(&o.out)?;
+    let item_dir = match &o.backend {
+        Some(root) => root.clone(),
+        None => o
+            .item_file
+            .parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf),
+    };
+    let staged = match super::resources::stage(&item, &item_dir, &o.out) {
+        Ok(s) => s,
+        Err(e) => {
+            return Ok(RunOutcome {
+                report: json!({"error": format!("{e:#}")}),
+                out: o.out.clone(),
+                code: 4,
+            });
+        }
+    };
     let t_prep = Instant::now();
     if let Err(e) = prepare(o, &repo, &base, &dir) {
         return Ok(RunOutcome {
@@ -271,7 +290,7 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
     let item_path = o.out.join("item.json");
     let item_md = o.out.join("item.md");
     std::fs::write(&item_path, &item_bytes)?;
-    std::fs::write(&item_md, item::render_md(&item))?;
+    std::fs::write(&item_md, item::render_md(&item, &staged))?;
     let run_dir_abs = o.out.canonicalize()?;
     let started_wall = SystemTime::now();
 
@@ -330,9 +349,14 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
         .env("LOOPLESS_ITEM_MD", run_dir_abs.join("item.md"))
         .env("LOOPLESS_WORKDIR", &dir)
         .env("LOOPLESS_BASE", &head);
+    if let Some(first) = staged.first()
+        && let Some(folder) = first.path.parent()
+    {
+        cmd.env("LOOPLESS_RESOURCES", folder);
+    }
     let stdin_data: Option<Vec<u8>> = match o.stdin.as_str() {
         "item-json" => Some(item_bytes.clone()),
-        "item-md" => Some(item::render_md(&item).into_bytes()),
+        "item-md" => Some(item::render_md(&item, &staged).into_bytes()),
         _ => None,
     };
     cmd.stdin(if stdin_data.is_some() {
@@ -603,6 +627,9 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
     });
     if let Some(g) = item.get("group") {
         report["group"] = g.clone();
+    }
+    if !staged.is_empty() {
+        report["resources"] = super::resources::report(&staged, ex.reads.as_deref());
     }
     if claim_infra {
         return Ok(RunOutcome {

@@ -11,7 +11,19 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 home="${1:-/tmp/loopless-pilot}"
 mkdir -p "$home/items" "$home/plugins/mocktracker"
 sh "$here/fixture/setup.sh" "$home/fixture" > /dev/null
-cp "$home/fixture/item.json" "$home/items/slug-1.json"
+mkdir -p "$home/resources"
+cat > "$home/resources/slug-policy.md" <<'D'
+# Slug policy
+A slug is ASCII only: lowercase letters, digits and single dashes, no dash at either end.
+D
+# the item gets one resource, to show how a document reaches the agent (read only, outside the repo)
+python3 - "$home" <<'P'
+import json, sys
+home = sys.argv[1]
+item = json.load(open(home + "/fixture/item.json"))
+item["resources"] = [{"name": "slug-policy.md", "path": home + "/resources/slug-policy.md", "note": "The policy a slug must follow."}]
+json.dump(item, open(home + "/items/slug-1.json", "w"), indent=2)
+P
 cp "$here/plugins/mocktracker/plugin.toml" "$here/plugins/mocktracker/mocktracker.sh" "$home/plugins/mocktracker/"
 cat > "$home/agents.toml" <<A
 [agents.coder]

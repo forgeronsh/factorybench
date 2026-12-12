@@ -451,6 +451,48 @@
     },
     "x": {
       "type": "object"
+    },
+    "resources": {
+      "description": "What the agent was given (I12). `read`: true if a Read tool call on the file was seen, false if none was, null if the adapter cannot tell.",
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "kind",
+          "bytes",
+          "sha256",
+          "read"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "image",
+              "other"
+            ]
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "read": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      }
     }
   },
   "$defs": {

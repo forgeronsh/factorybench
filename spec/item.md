@@ -21,6 +21,7 @@ and merge are outside: an item can only point at a larger unit through `group`.
 | `check` | no | Visible check command, run from the repository root. The agent may run it. |
 | `group` | no | Opaque reference to a delivery, project or batch. |
 | `refs` | no | Links only. |
+| `resources` | no | Files given to the agent, read only: `name` (a file name), `path` (a local file, relative to the item file's folder), optional `sha256`, optional one-line `note`. See I12. |
 | `labels` | no | Free strings. |
 | `limits` | no | Suggested `timeout_s`, `budget_usd`, `max_turns`. |
 | `x` | no | Extension object for backend-native fields. The only open object. |
@@ -44,7 +45,7 @@ statement for a human or a later reviewer.
   agent and records `sha256` of them as `item.digest` in the session report. A changed ticket
   is a new digest.
 - **I6** `limits` are suggestions. The run request decides what is enforced.
-- **I7** `refs` are never fetched by the harness, and their content is never given to the agent.
+- **I7** `refs` are never fetched by the harness, and their content is never given to the agent. A document the agent needs goes in `resources`, not in `refs`.
 - **I8** Criterion `id`s, when given, are unique within the item.
 - **I9** `group` is never resolved by the harness. It is copied, nothing more.
 - **I10** Intake gate, below.
@@ -52,6 +53,20 @@ statement for a human or a later reviewer.
   `proof.command` in the workspace, in order, with the closing check's timeout, and writes one
   line per criterion to `proofs.jsonl` in the out directory: `{"index", "id", "exit_code",
   "seconds"}`. Observe proofs get `"exit_code": null`. A proof result is evidence, not a verdict.
+
+- **I12** `resources` are local files, the only way to give the agent a document, a mockup or
+  any other file. Before the agent starts the harness copies each one to `<out>/resources/<name>`,
+  outside the workspace (so they are never part of the change), read only (file mode 0444: a
+  guard against edits by mistake, not a sandbox). The agent is told the folder in
+  `LOOPLESS_RESOURCES` and in the Markdown rendering (`## Resources`, with each name, size, kind
+  and note). Nothing is fetched from a network: a plugin that resolves a drive or a tracker
+  attachment gives paths of files it has already downloaded. If `sha256` is given and differs,
+  or a file is missing, is not a regular file, exceeds 10 MiB, or the total exceeds 50 MiB, the
+  run is refused (exit 4). The session report lists them in `resources`: `name`, `kind` (`image`
+  from the extension, `text` for common text types, else `other`), `bytes`, the `sha256` of the copy, and
+  `read`: true if the adapter saw a Read tool call on the file, false if it saw none, null if
+  the adapter cannot tell. A shell `cat` is not seen, so `false` means "no Read call", not
+  "never opened". An image is read by the agent's own file tool (Claude Code's Read shows images).
 
 ## Intake gate (I10)
 
@@ -95,6 +110,10 @@ benchmark must be able to run bad tickets to measure what they cost.
 ## References
 
 - {ref}
+
+## Resources (read only)
+
+- `{absolute path of the copy}` ({kind}, {bytes} bytes): {note}
 ```
 
 One line per criterion, in the form that matches its proof. A section whose field is absent is
