@@ -1,7 +1,7 @@
-#![expect(clippy::expect_used, reason = "test helpers outside #[test]")]
 //! `modelscore.py` is the definition of the model-choice score: the port must print the same
 //! numbers on the sample of the bench (`results/model-sample/runs.jsonl`).
 
+#![expect(clippy::expect_used, reason = "test helpers outside #[test]")]
 use factorybench::modelscore::{markdown, model_cells};
 use factorybench::scoring::RunRow;
 
