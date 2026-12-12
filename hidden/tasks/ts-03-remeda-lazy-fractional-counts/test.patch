@@ -1,0 +1,315 @@
+diff --git a/packages/remeda/src/drop.test-prop.ts b/packages/remeda/src/drop.test-prop.ts
+new file mode 100644
+index 0000000..d13a51a
+--- /dev/null
++++ b/packages/remeda/src/drop.test-prop.ts
+@@ -0,0 +1,35 @@
++import { fc, test } from "@fast-check/vitest";
++import { expect } from "vitest";
++import { drop } from "./drop";
++import { identity } from "./identity";
++import { map } from "./map";
++import { pipe } from "./pipe";
++import { take } from "./take";
++
++// Fractions, NaN, infinities and negative zero are the point of this test.
++const count = fc.oneof(
++  fc.integer({ min: -3, max: 12 }),
++  fc.integer({ min: -12, max: 48 }).map((quarters) => quarters / 4),
++  fc.constantFrom(NaN, Infinity, -Infinity, -0),
++  fc.double(),
++);
++
++// Dense only: data-first `slice` keeps holes, `pipe` reads them as `undefined`.
++const items = fc.array(fc.integer());
++
++test.prop([items, count])(
++  "data-first and data-last produce the same result",
++  (data, n) => {
++    expect(pipe(data, drop(n))).toStrictEqual(drop(data, n));
++  },
++);
++
++test.prop([items, count])(
++  "data-first and data-last produce the same result in a fused run",
++  (data, n) => {
++    // The trailing `take` can stop the run early, so `pipe` has to run it lazily.
++    expect(
++      pipe(data, map(identity()), drop(n), take(data.length)),
++    ).toStrictEqual(drop(data, n));
++  },
++);
+diff --git a/packages/remeda/src/drop.test.ts b/packages/remeda/src/drop.test.ts
+index 6d1d375..99cf845 100644
+--- a/packages/remeda/src/drop.test.ts
++++ b/packages/remeda/src/drop.test.ts
+@@ -1,5 +1,6 @@
+ import { describe, expect, test, vi } from "vitest";
+ import { drop } from "./drop";
++import { identity } from "./identity";
+ import { map } from "./map";
+ import { pipe } from "./pipe";
+ import { take } from "./take";
+@@ -47,10 +48,49 @@ describe("data last", () => {
+     expect(pipe([1, 2, 3, 4, 5], drop(10))).toStrictEqual([]);
+   });
+ 
++  test.each([
++    [2.5, [3, 4, 5]],
++    [1.5, [2, 3, 4, 5]],
++    [0.5, [1, 2, 3, 4, 5]],
++  ])("truncates a count of %s", (n, expected) => {
++    expect(pipe([1, 2, 3, 4, 5], drop(n))).toStrictEqual(expected);
++  });
++
++  test.each([
++    [2.5, [3, 4, 5]],
++    [1.5, [2, 3, 4, 5]],
++    [0.5, [1, 2, 3, 4, 5]],
++  ])("truncates a count of %s in a fused run", (n, expected) => {
++    // The trailing `take` can stop the run early, so `pipe` has to run it lazily.
++    expect(
++      pipe([1, 2, 3, 4, 5], map(identity()), drop(n), take(5)),
++    ).toStrictEqual(expected);
++  });
++
++  test("reads a NaN count as 0", () => {
++    expect(pipe([1, 2, 3, 4, 5], drop(NaN))).toStrictEqual([1, 2, 3, 4, 5]);
++  });
++
++  test("reads a NaN count as 0 in a fused run", () => {
++    expect(
++      pipe([1, 2, 3, 4, 5], map(identity()), drop(NaN), take(5)),
++    ).toStrictEqual([1, 2, 3, 4, 5]);
++  });
++
++  test("drops everything for an Infinity count", () => {
++    expect(pipe([1, 2, 3, 4, 5], drop(Infinity))).toStrictEqual([]);
++  });
++
++  test("drops everything for an Infinity count in a fused run", () => {
++    expect(
++      pipe([1, 2, 3, 4, 5], map(identity()), drop(Infinity), take(5)),
++    ).toStrictEqual([]);
++  });
++
+   test("lazy impl", () => {
+-    const mockFunc = vi.fn<(x: number) => number>();
+-    pipe([1, 2, 3, 4, 5], map(mockFunc), drop(2), take(2));
++    const mapper = vi.fn<(x: number) => number>();
++    pipe([1, 2, 3, 4, 5], map(mapper), drop(2), take(2));
+ 
+-    expect(mockFunc).toHaveBeenCalledTimes(4);
++    expect(mapper).toHaveBeenCalledTimes(4);
+   });
+ });
+diff --git a/packages/remeda/src/flat.test-d.ts b/packages/remeda/src/flat.test-d.ts
+index 28e6f85..f97fa04 100644
+--- a/packages/remeda/src/flat.test-d.ts
++++ b/packages/remeda/src/flat.test-d.ts
+@@ -1,6 +1,7 @@
+ import { expectTypeOf, test } from "vitest";
+ import { flat } from "./flat";
+ import type { NonEmptyArray } from "./internal/types/NonEmptyArray";
++import { pipe } from "./pipe";
+ 
+ test("works on empty arrays", () => {
+   const result = flat([], 1);
+@@ -160,3 +161,19 @@ test("doesn't accept built-in 'infinite' numbers", () => {
+   // @ts-expect-error [ts2345] - Infinity is typed as a non-literal number. - https://github.com/microsoft/TypeScript/blob/main/src/lib/es5.d.ts#L597
+   flat([], Infinity);
+ });
++
++test("doesn't accept non-integer depths", () => {
++  // @ts-expect-error [ts2345] -- Intentional, this is what we're testing.
++  flat([[1]], 0.5);
++});
++
++test("doesn't accept non-integer depths in pipe", () => {
++  pipe(
++    [[1]],
++    // @ts-expect-error [ts2345] -- Intentional, this is what we're testing.
++    flat(
++      // @ts-expect-error [ts2769] -- Intentional, this is what we're testing.
++      0.5,
++    ),
++  );
++});
+diff --git a/packages/remeda/src/flat.test.ts b/packages/remeda/src/flat.test.ts
+index 66f3ab3..6a88274 100644
+--- a/packages/remeda/src/flat.test.ts
++++ b/packages/remeda/src/flat.test.ts
+@@ -5,6 +5,7 @@ import { flat } from "./flat";
+ import { identity } from "./identity";
+ import { map } from "./map";
+ import { pipe } from "./pipe";
++import { take } from "./take";
+ 
+ describe("dataFirst", () => {
+   test("works on empty arrays", () => {
+@@ -135,6 +136,62 @@ describe("dataLast", () => {
+     expect(result).toStrictEqual(data);
+     expect(result).not.toBe(data);
+   });
++
++  test("truncates a fractional depth", () => {
++    expect(
++      pipe(
++        [[1]],
++        // @ts-expect-error [ts2345] -- Intentional!
++        flat(
++          // @ts-expect-error [ts2769] -- Intentional!
++          0.5,
++        ),
++      ),
++    ).toStrictEqual([[1]]);
++  });
++
++  test("truncates a fractional depth in a fused run", () => {
++    expect(
++      pipe(
++        [[1]],
++        map(identity()),
++        // @ts-expect-error [ts2345] -- Intentional!
++        flat(
++          // @ts-expect-error [ts2769] -- Intentional!
++          0.5,
++        ),
++        take(1),
++      ),
++    ).toStrictEqual([[1]]);
++  });
++
++  test("reads a NaN depth as 0", () => {
++    expect(
++      pipe(
++        [[1]],
++        // @ts-expect-error [ts2345] -- Intentional!
++        flat(
++          // @ts-expect-error [ts2769] -- Intentional!
++          NaN,
++        ),
++      ),
++    ).toStrictEqual([[1]]);
++  });
++
++  test("reads a NaN depth as 0 in a fused run", () => {
++    expect(
++      pipe(
++        [[1]],
++        map(identity()),
++        // @ts-expect-error [ts2345] -- Intentional!
++        flat(
++          // @ts-expect-error [ts2769] -- Intentional!
++          NaN,
++        ),
++        take(1),
++      ),
++    ).toStrictEqual([[1]]);
++  });
+ });
+ 
+ test("can go very very deep", () => {
+diff --git a/packages/remeda/src/take.test-prop.ts b/packages/remeda/src/take.test-prop.ts
+new file mode 100644
+index 0000000..7d9e32c
+--- /dev/null
++++ b/packages/remeda/src/take.test-prop.ts
+@@ -0,0 +1,31 @@
++import { fc, test } from "@fast-check/vitest";
++import { expect } from "vitest";
++import { identity } from "./identity";
++import { map } from "./map";
++import { pipe } from "./pipe";
++import { take } from "./take";
++
++// Fractions, NaN, infinities and negative zero are the point of this test.
++const count = fc.oneof(
++  fc.integer({ min: -3, max: 12 }),
++  fc.integer({ min: -12, max: 48 }).map((quarters) => quarters / 4),
++  fc.constantFrom(NaN, Infinity, -Infinity, -0),
++  fc.double(),
++);
++
++// Dense only: data-first `slice` keeps holes, `pipe` reads them as `undefined`.
++const items = fc.array(fc.integer());
++
++test.prop([items, count])(
++  "data-first and data-last produce the same result",
++  (data, n) => {
++    expect(pipe(data, take(n))).toStrictEqual(take(data, n));
++  },
++);
++
++test.prop([items, count])(
++  "data-first and data-last produce the same result in a fused run",
++  (data, n) => {
++    expect(pipe(data, map(identity()), take(n))).toStrictEqual(take(data, n));
++  },
++);
+diff --git a/packages/remeda/src/take.test.ts b/packages/remeda/src/take.test.ts
+index 1ffd458..7c43302 100644
+--- a/packages/remeda/src/take.test.ts
++++ b/packages/remeda/src/take.test.ts
+@@ -1,4 +1,5 @@
+ import { describe, expect, test, vi } from "vitest";
++import { identity } from "./identity";
+ import { map } from "./map";
+ import { pipe } from "./pipe";
+ import { take } from "./take";
+@@ -46,10 +47,55 @@ describe("data last", () => {
+     expect(pipe([1, 2, 3, 4, 5], take(10))).toStrictEqual([1, 2, 3, 4, 5]);
+   });
+ 
++  test.each([
++    [2.5, [1, 2]],
++    [1.5, [1]],
++    [0.5, []],
++  ])("truncates a count of %s", (n, expected) => {
++    expect(pipe([1, 2, 3, 4, 5], take(n))).toStrictEqual(expected);
++  });
++
++  test.each([
++    [2.5, [1, 2]],
++    [1.5, [1]],
++    [0.5, []],
++  ])("truncates a count of %s in a fused run", (n, expected) => {
++    expect(pipe([1, 2, 3, 4, 5], map(identity()), take(n))).toStrictEqual(
++      expected,
++    );
++  });
++
++  test("reads a NaN count as 0", () => {
++    expect(pipe([1, 2, 3, 4, 5], take(NaN))).toStrictEqual([]);
++  });
++
++  test("reads a NaN count as 0 in a fused run", () => {
++    expect(pipe([1, 2, 3, 4, 5], map(identity()), take(NaN))).toStrictEqual([]);
++  });
++
++  test("takes everything for an Infinity count", () => {
++    expect(pipe([1, 2, 3, 4, 5], take(Infinity))).toStrictEqual([
++      1, 2, 3, 4, 5,
++    ]);
++  });
++
++  test("takes everything for an Infinity count in a fused run", () => {
++    expect(
++      pipe([1, 2, 3, 4, 5], map(identity()), take(Infinity)),
++    ).toStrictEqual([1, 2, 3, 4, 5]);
++  });
++
+   test("lazy implementation", () => {
+     const mockFunc = vi.fn<(x: number) => number>();
+     pipe([1, 2, 3, 4, 5], map(mockFunc), take(2));
+ 
+     expect(mockFunc).toHaveBeenCalledTimes(2);
+   });
++
++  test("lazy implementation with a fractional count", () => {
++    const mapper = vi.fn<(x: number) => number>();
++    pipe([1, 2, 3, 4, 5], map(mapper), take(2.5));
++
++    expect(mapper).toHaveBeenCalledTimes(2);
++  });
+ });

@@ -1,0 +1,7 @@
+{
+ "id": "x-rs-05",
+ "task": "rs-05-invert-max-count-context",
+ "kind": "unknown",
+ "keywords": [],
+ "desc": "upstream fix and tests: NOT clean, a reviewer found a fast-path residual and a panic (confirmed by hand); kept as an observation, not scored"
+}

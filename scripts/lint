@@ -7,8 +7,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-# The Python harness (bench, report.py) and the task files.
-python3 -I -c "import ast,sys; [ast.parse(open(f).read(), f) for f in ('bench', 'report.py')]"
+python3 -I -c "import ast,sys; [ast.parse(open(f).read(), f) for f in ('bench', 'report.py', 'modelscore.py')]"
 for f in tasks/*/task.json; do python3 -I -m json.tool "$f" >/dev/null; done
 
 cargo fmt --all --check
