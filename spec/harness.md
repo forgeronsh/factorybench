@@ -58,6 +58,7 @@ loopless item check FILE
 | `LOOPLESS_ITEM_MD` | Path of `item.md`, the fixed rendering (spec/item.md). |
 | `LOOPLESS_WORKDIR` | The workspace root, also the working directory. |
 | `LOOPLESS_BASE` | The commit id `HEAD` points at when the agent starts. |
+| `LOOPLESS_MAX_TURNS`, `LOOPLESS_BUDGET_USD`, `LOOPLESS_TIMEOUT_S` | The limits of the run request, when set. The agent applies them itself (a script passes them to its own flags). The harness enforces the timeout, and with a Claude stream also kills the agent past `max_turns`; it cannot enforce the budget. `limits.enforced` in the report says which. A limit exceeded is flagged (`limit_exceeded`, `turn_limit_killed`), and with no usage adapter `limit_unverified`. |
 
 With `agent.env: "inherit"` the rest is the harness's environment, minus any other `LOOPLESS_`
 name. With `"clean"` it is `PATH`, `HOME`, `LANG`, `TERM`, `TMPDIR`, plus `agent.pass`. The agent

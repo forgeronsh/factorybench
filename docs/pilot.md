@@ -73,7 +73,11 @@ of the item, so a reviewer agent applies the patch first (`examples/agents/revie
 - Post `result` as the activity of the item as it is. Do not rewrite it, and do not trust a run
   that says done: `state` and `check` are the evidence, the message is not.
 - Budget is per agent (`budget_usd`, `max_turns`, `timeout` in `agents.toml`). Set them: an
-  unattended agent on a machine with all access is the main risk.
+  unattended agent on a machine with all access is the main risk. They reach the agent as
+  `LOOPLESS_MAX_TURNS`, `LOOPLESS_BUDGET_USD` and `LOOPLESS_TIMEOUT_S`; the harness kills it at the
+  timeout, and past `max_turns` when it reads a Claude stream. The budget is the agent's own stop
+  (`--max-budget-usd`): the report's `limits.enforced` and the warnings `limit_exceeded` and
+  `limit_unverified` tell whether a limit held.
 - Nothing here writes to a tracker. A pilot that reports to Linear does it itself from `status`
   and `result`, or a plugin does it from hooks.
 
