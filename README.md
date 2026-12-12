@@ -25,11 +25,11 @@
 
 factorybench evaluates **agent methods** (the instructions given to an author, a coder, a reviewer), not models. It answers: is method B better than method A, on which objective, on which kind of task, and by how much beyond the noise. It does not rank models by itself, but the same tasks can be run with different models for a model-choice score.
 
-Tasks are real fixes from open source repositories (TypeScript and Rust first, a little Python). The agent only sees a ticket and a fresh repository without upstream history; hidden tests decide whether it succeeded.
+Tasks are real fixes from open source repositories (TypeScript and Rust first, a little Python). The agent only sees a ticket and a fresh repository without upstream history; hidden tests, applied after the run, decide whether it succeeded.
 
-## Hidden tests live elsewhere
+## Hidden tests stay out of the agent's sight
 
-The hidden tests, the reference patches and the frozen review cases are not in this public repository, so that future models cannot train on the answers. They are in a private pack, laid out as:
+The hidden tests, the reference patches and the frozen review cases are in this repository under `hidden/` (override with `FACTORYBENCH_HIDDEN`):
 
 ```text
 hidden/
@@ -37,7 +37,7 @@ hidden/
   reviews/<case>.json, <case>.diff
 ```
 
-Get the pack from the maintainers, then either put it in `./hidden` or set `FACTORYBENCH_HIDDEN=/path/to/pack`. Without it, `bench list` and `bench prepare` work, `bench score` and `bench validate` stop with a clear message. See [the notes on contamination](notes/contamination.md).
+They are public on purpose, so the one rule that matters is that the agent under test never sees them during a run. `bench prepare` builds the workspace from the upstream repository at the base commit plus the ticket, in a directory of your choice outside this repository, and then runs a leak check that fails if any file of `hidden/` (matched by content) is present in that workspace. Run the system under test with that workspace as its only working directory. Hidden tests are applied by `bench score`, after the run, on a copy. See [notes/contamination.md](notes/contamination.md).
 
 ## Use
 

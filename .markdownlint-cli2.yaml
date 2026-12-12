@@ -11,4 +11,5 @@ ignores:
   - "tasks/**"
   - "notes/**"
   - "docs/**"
+  - "hidden/**"
   - "NOTICE.md"
