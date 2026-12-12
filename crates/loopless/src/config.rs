@@ -265,11 +265,11 @@ impl Config {
         Ok(cfg)
     }
 
-    /// Makes the paths that name files absolute, from `base`.
+    /// Makes the paths that name files absolute, from `base`, without `x/..` detours.
     pub fn rebase(&mut self, base: &Path) {
         let fix = |p: &mut PathBuf| {
             if !p.as_os_str().is_empty() && p.is_relative() {
-                *p = base.join(&*p);
+                *p = lexical_clean(&base.join(&*p));
             }
         };
         fix(&mut self.tasks_dir);
@@ -385,5 +385,46 @@ per_model = { opus = 1 }
         let p = d.path().join("fb.toml");
         std::fs::write(&p, "[concurrency]\ncell = 3\n").unwrap();
         assert!(Config::load(&p).is_err());
+    }
+}
+
+/// Removes `.` and `x/..` from a path without touching the file system, so
+/// that `evals/../runs/a` prints as `runs/a`.
+fn lexical_clean(p: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                let pops = matches!(out.components().next_back(), Some(Component::Normal(_)));
+                if pops {
+                    out.pop();
+                } else {
+                    out.push("..");
+                }
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    if out.as_os_str().is_empty() {
+        out.push(".");
+    }
+    out
+}
+
+#[cfg(test)]
+mod clean_tests {
+    use super::lexical_clean;
+    use std::path::Path;
+
+    #[test]
+    fn drops_detours() {
+        assert_eq!(
+            lexical_clean(Path::new("evals/../runs/a")).to_str(),
+            Some("runs/a")
+        );
+        assert_eq!(lexical_clean(Path::new("./a/./b")).to_str(), Some("a/b"));
+        assert_eq!(lexical_clean(Path::new("../a")).to_str(), Some("../a"));
     }
 }
