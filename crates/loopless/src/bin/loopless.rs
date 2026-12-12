@@ -150,6 +150,31 @@ enum Cmd {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
+    /// A local, read-only view of the runs, items and indicators of this machine, in the terminal.
+    Ui {
+        /// A folder searched for session reports (`loopless.session/0`), besides the runs of the
+        /// home. Repeatable.
+        #[arg(long = "reports")]
+        reports: Vec<PathBuf>,
+        /// Print one frame as text and leave (for documentation and tests).
+        #[arg(long)]
+        snapshot: bool,
+        /// With --snapshot: the page (home, runs, items, indicators, settings).
+        #[arg(long, default_value = "home")]
+        page: String,
+        /// With --snapshot: the size, `WIDTHxHEIGHT`.
+        #[arg(long, default_value = "120x36")]
+        size: String,
+        /// With --snapshot: keep the colours as ANSI escape sequences.
+        #[arg(long)]
+        ansi: bool,
+        /// With --snapshot: the moment of the animation, in seconds.
+        #[arg(long, default_value_t = 2.0)]
+        at: f64,
+        /// With --snapshot: open the card of this run.
+        #[arg(long)]
+        run: Option<String>,
+    },
     /// Deliver the events of a finished run to a backend again (idempotent).
     Deliver {
         out: PathBuf,
@@ -280,6 +305,25 @@ async fn real_main() -> anyhow::Result<ExitCode> {
         | Cmd::Result { .. }
         | Cmd::Plugin { .. } => Ok(ExitCode::from(2)),
         Cmd::Bench(c) => bench(*c).await,
+        Cmd::Ui {
+            reports,
+            snapshot,
+            page,
+            size,
+            ansi,
+            at,
+            run,
+        } => {
+            let home = pilot::home(home_flag)?;
+            if snapshot {
+                let frame = loopless::view::frame(&home, &reports, &page, &size, ansi, at, run)?;
+                print!("{frame}");
+                Ok(ExitCode::SUCCESS)
+            } else {
+                loopless::view::run(loopless::view::Options { home, reports })?;
+                Ok(ExitCode::SUCCESS)
+            }
+        }
         Cmd::Demo { dir } => {
             loopless::loopless::demo::demo(dir)?;
             Ok(ExitCode::SUCCESS)

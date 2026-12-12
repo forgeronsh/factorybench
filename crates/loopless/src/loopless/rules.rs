@@ -35,7 +35,7 @@ fn end(v: &Value, phase: &str) -> Option<f64> {
     Some(num(v, &["phases", phase, "start_s"])? + num(v, &["phases", phase, "dur_s"])?)
 }
 
-fn parse_ts(s: &str) -> Option<f64> {
+pub(crate) fn parse_ts(s: &str) -> Option<f64> {
     // `YYYY-MM-DDTHH:MM:SS(.fff)Z` to seconds since the epoch (UTC).
     let (date, time) = s.trim_end_matches('Z').split_once('T')?;
     let mut d = date.split('-');
