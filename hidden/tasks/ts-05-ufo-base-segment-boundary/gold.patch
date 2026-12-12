@@ -1,0 +1,29 @@
+diff --git a/src/utils.ts b/src/utils.ts
+index db7c2c2..19004d9 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -293,7 +293,11 @@ export function withBase(input: string, base: string) {
+   }
+   const _base = withoutTrailingSlash(base);
+   if (input.startsWith(_base)) {
+-    return input;
++    const nextChar = input[_base.length];
++    // Ensure '/admin-dashboard' is not considered as having base '/admin/'
++    if (!nextChar || nextChar === "/" || nextChar === "?") {
++      return input;
++    }
+   }
+   return joinURL(_base, input);
+ }
+@@ -319,6 +323,11 @@ export function withoutBase(input: string, base: string) {
+   if (!input.startsWith(_base)) {
+     return input;
+   }
++  // Ensure '/admin-dashboard' is not considered as having base '/admin/'
++  const nextChar = input[_base.length];
++  if (nextChar && nextChar !== "/" && nextChar !== "?") {
++    return input;
++  }
+   const trimmed = input.slice(_base.length);
+   return trimmed[0] === "/" ? trimmed : "/" + trimmed;
+ }

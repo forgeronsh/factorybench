@@ -1,0 +1,30 @@
+diff --git a/src/errors.ts b/src/errors.ts
+index bdb7890..6cb7f55 100644
+--- a/src/errors.ts
++++ b/src/errors.ts
+@@ -8,7 +8,7 @@ export class NonExhaustiveError extends Error {
+     try {
+       displayedValue = JSON.stringify(input);
+     } catch (e) {
+-      displayedValue = input;
++      displayedValue = String(input);
+     }
+     super(`Pattern matching error: no pattern matches value ${displayedValue}`);
+   }
+diff --git a/tests/unprintable.test.ts b/tests/unprintable.test.ts
+new file mode 100644
+index 0000000..5e584ee
+--- /dev/null
++++ b/tests/unprintable.test.ts
+@@ -0,0 +1,11 @@
++import { match, NonExhaustiveError } from '../src';
++
++describe('unserializable input', () => {
++  it('reports a circular object with a NonExhaustiveError', () => {
++    const input: any = { a: 1 };
++    input.self = input;
++    expect(() => match<any, number>(input).with({ a: 2 }, () => 1).run() as any).toThrow(
++      NonExhaustiveError
++    );
++  });
++});

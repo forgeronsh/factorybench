@@ -1,0 +1,9 @@
+{
+ "id": "d-ts-05",
+ "task": "ts-05-ufo-base-segment-boundary",
+ "kind": "defect",
+ "keywords": [
+  "withBase"
+ ],
+ "desc": "only withoutBase fixed; withBase still treats /admin-dashboard as having base /admin (criterion: every helper)"
+}

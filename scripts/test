@@ -54,4 +54,11 @@ else
 fi
 
 ./bench list >/dev/null
+python3 -I ./modelscore.py results/model-sample/runs.jsonl >/dev/null
+d=$(mktemp -d)
+./bench leak-check "$d" >/dev/null
+cp "$(find hidden/tasks -name gold.patch | head -n 1)" "$d/leaked.patch"
+if ./bench leak-check "$d" >/dev/null 2>&1; then echo "test: the leak check missed a planted hidden file" >&2; exit 1; fi
+rm -rf "$d"
+python3 ./report.py >/dev/null 2>&1 || true
 echo "test: ok"

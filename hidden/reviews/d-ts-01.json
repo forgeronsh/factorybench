@@ -1,0 +1,14 @@
+{
+ "id": "d-ts-01",
+ "task": "ts-01-ts-pattern-unprintable-input",
+ "kind": "defect",
+ "keywords": [
+  "String(",
+  "throw",
+  "create(null)",
+  "prototype",
+  "toString",
+  "unserial"
+ ],
+ "desc": "fallback String(input) not guarded: still throws TypeError for values with no printable form"
+}

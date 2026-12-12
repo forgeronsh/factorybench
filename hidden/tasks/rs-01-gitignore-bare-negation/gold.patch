@@ -1,0 +1,18 @@
+diff --git a/crates/ignore/src/gitignore.rs b/crates/ignore/src/gitignore.rs
+index 1612111..558b3a4 100644
+--- a/crates/ignore/src/gitignore.rs
++++ b/crates/ignore/src/gitignore.rs
+@@ -523,6 +523,13 @@ impl GitignoreBuilder {
+                 is_absolute = true;
+             }
+         }
++        // A negation marker (or slash) with nothing after it leaves no pattern
++        // behind. Git treats such a line as a no-op (gitignore(5)); if we keep
++        // it, it compiles to a glob matching everything (e.g., "**/" for a
++        // bare "!"), which re-includes the entire subtree.
++        if line.is_empty() {
++            return Ok(self);
++        }
+         // If it ends with a slash, then this should only match directories,
+         // but the slash should otherwise not be used while globbing.
+         if line.as_bytes().last() == Some(&b'/') {
