@@ -1,0 +1,17 @@
+diff --git a/src/errors.ts b/src/errors.ts
+index bdb7890..ee76fd4 100644
+--- a/src/errors.ts
++++ b/src/errors.ts
+@@ -8,7 +8,11 @@ export class NonExhaustiveError extends Error {
+     try {
+       displayedValue = JSON.stringify(input);
+     } catch (e) {
+-      displayedValue = input;
++      try {
++        displayedValue = String(input);
++      } catch (e) {
++        displayedValue = '<unserializable>';
++      }
+     }
+     super(`Pattern matching error: no pattern matches value ${displayedValue}`);
+   }
