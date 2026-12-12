@@ -176,6 +176,18 @@
       "schema": "hook.schema.json",
       "valid": true,
       "why": "hook event hook-started.json"
+    },
+    {
+      "file": "examples/valid/item-with-resources.json",
+      "schema": "item.schema.json",
+      "valid": true,
+      "why": "a design document and a mockup image given as read-only resources (I12); ready"
+    },
+    {
+      "file": "examples/invalid/item-resource-bad-name.json",
+      "schema": "item.schema.json",
+      "valid": false,
+      "why": "a resource name is a file name: no directory part, so no path can escape the resources folder (I12)"
     }
   ]
 }

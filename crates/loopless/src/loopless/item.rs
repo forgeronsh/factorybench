@@ -16,7 +16,7 @@ pub fn gate(item: &Value) -> Value {
 }
 
 /// The rendering the agent may read (`LOOPLESS_ITEM_MD`): headings only, no instruction (H13).
-pub fn render_md(item: &Value) -> String {
+pub fn render_md(item: &Value, resources: &[super::resources::Staged]) -> String {
     let mut s = format!(
         "# {}\n\n{}\n",
         item["title"].as_str().unwrap_or(""),
@@ -43,6 +43,21 @@ pub fn render_md(item: &Value) -> String {
         s.push_str("\n## References\n\n");
         for x in r.iter().filter_map(Value::as_str) {
             s.push_str(&format!("- {x}\n"));
+        }
+    }
+    if !resources.is_empty() {
+        s.push_str("\n## Resources (read only)\n\n");
+        for r in resources {
+            let note = r
+                .note
+                .as_deref()
+                .map_or(String::new(), |n| format!(": {n}"));
+            s.push_str(&format!(
+                "- `{}` ({}, {} bytes){note}\n",
+                r.path.display(),
+                r.kind,
+                r.bytes
+            ));
         }
     }
     s

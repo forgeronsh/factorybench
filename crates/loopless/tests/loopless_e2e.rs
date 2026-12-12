@@ -288,3 +288,91 @@ fn build_artifacts_are_not_part_of_the_change_and_the_agent_is_named() {
     assert_eq!(code, Some(0));
     assert_eq!(r["agent"]["name"], "reviewer");
 }
+
+fn with_resources(f: &Fixture, resources: Value) {
+    let mut item: Value =
+        serde_json::from_str(&std::fs::read_to_string(&f.item).expect("item")).expect("json");
+    item["resources"] = resources;
+    std::fs::write(&f.item, item.to_string()).expect("write item");
+}
+
+fn sha(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+#[test]
+fn resources_reach_the_agent_read_only_outside_the_workspace() {
+    let f = fixture("T-10", proofs());
+    let dir = f.item.parent().expect("dir").join("assets");
+    std::fs::create_dir_all(&dir).expect("assets");
+    let doc = b"# Design\nThe marker must say ok.\n";
+    let png: &[u8] = &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0];
+    std::fs::write(dir.join("design.md"), doc).expect("doc");
+    std::fs::write(dir.join("shot.png"), png).expect("png");
+    with_resources(
+        &f,
+        json!([
+            {"name": "design.md", "path": "assets/design.md", "sha256": sha(doc), "note": "binding"},
+            {"name": "shot.png", "path": dir.join("shot.png")}
+        ]),
+    );
+    let out = f._t.path().join("out");
+    let (code, r) = loopless(
+        &f,
+        &out,
+        &[],
+        "grep -q Design \"$LOOPLESS_RESOURCES/design.md\" && test -s \"$LOOPLESS_RESOURCES/shot.png\" && echo ok > marker.txt && echo done",
+    );
+    assert_eq!(code, 0);
+    assert_eq!(r["outcome"]["exit_kind"], "done", "{r}");
+    // only marker.txt changed: the resources are not in the workspace
+    assert_eq!(r["outcome"]["change"]["files"], 1, "{r}");
+    let res = r["resources"].as_array().expect("resources");
+    assert_eq!(res.len(), 2);
+    assert_eq!(res[0]["name"], "design.md");
+    assert_eq!(res[0]["kind"], "text");
+    assert_eq!(res[0]["sha256"], sha(doc).as_str());
+    assert_eq!(res[1]["kind"], "image");
+    assert_eq!(res[1]["bytes"], png.len());
+    // the `none` adapter cannot tell what was read
+    assert_eq!(res[0]["read"], Value::Null);
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(out.join("resources/design.md"))
+            .expect("copy")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o222, 0, "the copy is read only");
+    }
+    let md = std::fs::read_to_string(out.join("item.md")).expect("item.md");
+    assert!(
+        md.contains("## Resources (read only)") && md.contains("shot.png (image, 12 bytes)")
+            || md.contains("(image, 12 bytes)"),
+        "{md}"
+    );
+    assert!(md.contains(": binding"));
+    let v = Command::new(cargo_bin("loopless"))
+        .arg("validate")
+        .arg(out.join("report.json"))
+        .status()
+        .expect("validate");
+    assert!(v.success());
+}
+
+#[test]
+fn a_wrong_hash_or_a_missing_file_refuses_the_run() {
+    let f = fixture("T-11", proofs());
+    let dir = f.item.parent().expect("dir").to_path_buf();
+    std::fs::write(dir.join("a.md"), "a").expect("a");
+    with_resources(
+        &f,
+        json!([{"name": "a.md", "path": "a.md", "sha256": "0".repeat(64)}]),
+    );
+    let (code, r) = loopless(&f, &f._t.path().join("o1"), &[], "echo done");
+    assert_eq!(code, 4);
+    assert!(r.is_null());
+    with_resources(&f, json!([{"name": "b.md", "path": "nowhere/b.md"}]));
+    let (code, _) = loopless(&f, &f._t.path().join("o2"), &[], "echo done");
+    assert_eq!(code, 4);
+}

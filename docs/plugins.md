@@ -41,6 +41,10 @@ Why this small: the session report and the events are already the contract (`spe
 reads them, it does not extend them. There is nothing to link against, so no version of loopless
 can break a plugin except by changing the spec, and no plugin can slow or break a run.
 
+A plugin that fronts a document store (a drive, a tracker's attachments) gives the files with its
+item: it downloads them first and lists them in the item's `resources` with absolute paths (and a
+`sha256` if it knows one). The core never fetches a document, so the agent's run stays offline.
+
 What a plugin must not do: block (the run is already over when hooks run), write to the run
 folder, or assume order across items. Not done: a manifest registry, plugin installation
 (copy the folder), signing, per-plugin settings (use environment variables), sources that list

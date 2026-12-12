@@ -112,6 +112,41 @@
     "x": {
       "description": "Extension object: backend-native fields. Never required by a consumer.",
       "type": "object"
+    },
+    "resources": {
+      "description": "Files given to the agent, read only, outside the workspace (I12). Copied by the harness, never fetched from a network.",
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "description": "File name the agent sees. No directory.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+          },
+          "path": {
+            "description": "A local file. Relative: from the folder of the item file.",
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "description": "If given, the copy must match it, else the run is refused (exit 4).",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "note": {
+            "description": "One line for the agent: what this is and why it is given.",
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      }
     }
   },
   "$defs": {

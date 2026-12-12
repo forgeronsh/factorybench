@@ -1,0 +1,24 @@
+{
+  "schema": "loopless.item/0",
+  "id": "DES-5",
+  "title": "Build the settings page from the design",
+  "intention": "Build the settings page described in the design document, with the layout of the mockup. Keep the existing form components and the existing routes.",
+  "acceptance": [
+    {
+      "text": "the page renders the three sections of the design",
+      "proof": {
+        "observe": "open /settings: Profile, Notifications, Danger zone, in this order"
+      }
+    }
+  ],
+  "repo": {
+    "url": "/srv/git/app",
+    "base": "5fb179d51384301ffb66b48e213863a27cadd1ff"
+  },
+  "resources": [
+    {
+      "name": "../etc/passwd",
+      "path": "x"
+    }
+  ]
+}

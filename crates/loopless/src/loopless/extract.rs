@@ -12,6 +12,8 @@ pub struct Extract {
     pub adapter: Option<&'static str>,
     /// The model the agent reported, when its output says.
     pub model: Option<String>,
+    /// File paths the agent read with its file tool; `None` when the adapter cannot tell.
+    pub reads: Option<Vec<String>>,
 }
 
 fn metric(value: Option<u64>, source: &str) -> Value {
@@ -41,6 +43,7 @@ pub fn none(stdout: &[u8]) -> Extract {
         final_message: (!tail.is_empty()).then_some(tail),
         adapter: None,
         model: None,
+        reads: None,
     }
 }
 
@@ -50,6 +53,7 @@ pub fn claude_stream_json(stdout: &[u8]) -> Extract {
     let mut result: Option<Value> = None;
     let mut tool_calls = 0u64;
     let mut model: Option<String> = None;
+    let mut reads: Vec<String> = Vec::new();
     let mut per_message: std::collections::BTreeMap<String, [u64; 4]> =
         std::collections::BTreeMap::new();
     for line in text.lines() {
@@ -65,6 +69,12 @@ pub fn claude_stream_json(stdout: &[u8]) -> Extract {
                 let msg = &v["message"];
                 if let Some(blocks) = msg["content"].as_array() {
                     tool_calls += blocks.iter().filter(|b| b["type"] == "tool_use").count() as u64;
+                    reads.extend(
+                        blocks
+                            .iter()
+                            .filter(|b| b["type"] == "tool_use" && b["name"] == "Read")
+                            .filter_map(|b| b["input"]["file_path"].as_str().map(String::from)),
+                    );
                 }
                 if let (Some(id), Some(u)) = (msg["id"].as_str(), msg.get("usage")) {
                     let g = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
@@ -108,6 +118,7 @@ pub fn claude_stream_json(stdout: &[u8]) -> Extract {
             final_message: None,
             adapter: Some("claude-stream-json/1"),
             model,
+            reads: Some(reads),
         };
     };
     let u = &r["usage"];
@@ -154,6 +165,7 @@ pub fn claude_stream_json(stdout: &[u8]) -> Extract {
         final_message: (!message.is_empty()).then(|| message.to_string()),
         adapter: Some("claude-stream-json/1"),
         model,
+        reads: Some(reads),
     }
 }
 
@@ -187,6 +199,19 @@ mod tests {
             e.final_message
                 .is_some_and(|m| m.starts_with("`withoutBase`"))
         );
+    }
+}
+
+#[cfg(test)]
+mod reads_tests {
+    use super::*;
+
+    #[test]
+    fn a_read_tool_call_is_a_read() {
+        let l = r#"{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","name":"Read","input":{"file_path":"/o/resources/design.md"}},{"type":"tool_use","name":"Bash","input":{"command":"ls"}}],"usage":{"input_tokens":1,"output_tokens":1}}}"#;
+        let e = claude_stream_json(l.as_bytes());
+        assert_eq!(e.reads, Some(vec!["/o/resources/design.md".to_string()]));
+        assert!(none(b"x").reads.is_none());
     }
 }
 
