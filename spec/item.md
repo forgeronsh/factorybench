@@ -77,7 +77,7 @@ benchmark must be able to run bad tickets to measure what they cost.
 
 `agent.stdin: "item-md"` and `LOOPLESS_ITEM_MD` give this fixed rendering, and nothing else:
 
-```
+```text
 # {title}
 
 {intention}

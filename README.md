@@ -29,7 +29,9 @@ session report. The agent is never asked to report or to update a tracker; a bac
 events with hooks. `fb` reads the same report. Contracts, schemas and examples: [`spec/`](spec/README.md).
 Design, trial and what is not proven: [`notes/loopless.md`](notes/loopless.md).
 
-    cargo run --bin loopless -- run item.json --repo . --check 'cargo test' -- <agent command>
+```sh
+cargo run --bin loopless -- run item.json --repo . --check 'cargo test' -- <agent command>
+```
 
 ## About
 

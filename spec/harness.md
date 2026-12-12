@@ -9,7 +9,7 @@ cell and reads the report back.
 
 ## Commands
 
-```
+```text
 loopless run ITEM --agent CMD [--repo PATH|URL] [--check CMD] [--overlay PATH]
              [--workspace worktree|full|shallow] [--dir DIR] [--out DIR] [--timeout S]
              [--usage NAME] [--stdin none|item-json|item-md] [--require-ready] [--keep]

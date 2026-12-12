@@ -123,9 +123,15 @@ pub fn claude_stream_json(stdout: &[u8]) -> Extract {
     let message = r.get("result").and_then(Value::as_str).unwrap_or("");
     let infra = is_error
         && cost.is_none_or(|c| c == 0.0)
-        && ["authenticat", "login", "credit balance", "api key"]
-            .iter()
-            .any(|k| message.to_lowercase().contains(k));
+        && [
+            "authentication",
+            "authenticated",
+            "login",
+            "credit balance",
+            "api key",
+        ]
+        .iter()
+        .any(|k| message.to_lowercase().contains(k));
     let status = if infra {
         "infra"
     } else if subtype == "success" && !is_error {
