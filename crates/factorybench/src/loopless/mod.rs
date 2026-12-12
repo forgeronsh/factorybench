@@ -6,10 +6,12 @@
 //! `hooks` and `backend` carry the events to a tracker.
 
 pub mod backend;
+pub mod consume;
 pub mod extract;
 pub mod harness;
 pub mod hooks;
 pub mod item;
 pub mod rules;
 pub mod schema;
+pub mod stage;
 pub mod util;

@@ -14,6 +14,7 @@ async fn main() -> ExitCode {
         Command::Run(cmd) => exec::run(cmd).await,
         Command::Resume(cmd) => exec::resume(cmd).await,
         Command::Report(cmd) => exec::report_cmd(cmd),
+        Command::Sessions { run_dir, reviewer } => exec::sessions_cmd(&run_dir, &reviewer),
         Command::Tasks { dir } => exec::tasks_cmd(&dir),
         Command::Doctor(args) => exec::doctor(&args).await,
     };

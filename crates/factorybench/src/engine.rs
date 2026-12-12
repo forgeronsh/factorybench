@@ -696,10 +696,15 @@ impl Engine {
                 events.send(e).ok();
             }
         });
+        let repo = req.cwd.clone();
+        let before = crate::loopless::util::tree_id(&repo)
+            .ok()
+            .zip(crate::loopless::util::git(&repo, &["rev-parse", "HEAD"]).ok());
         let outcome = self.agent.run(&req, &io).await;
         drop(io);
         forward.await.ok();
         let out = outcome.with_context(|| format!("{role} session of {id}"))?;
+        self.write_session_report(&req, &out, cell, &repo, before);
         cx.stages.push(StageRecord {
             role: role.to_owned(),
             round,
@@ -734,6 +739,84 @@ impl Engine {
                 Ok(Some(out))
             }
             AgentStatus::Ok => Ok(Some(out)),
+        }
+    }
+}
+
+impl Engine {
+    /// The session as a `loopless.session/0` report in `sessions/` of the cell: what the bench
+    /// derives its numbers from (`loopless::consume`). A report that cannot be made or breaks
+    /// the contract is logged and left out; it never fails the cell.
+    fn write_session_report(
+        &self,
+        req: &AgentRequest,
+        out: &AgentOutcome,
+        cell: &Cell,
+        repo: &std::path::Path,
+        before: Option<(String, String)>,
+    ) {
+        use crate::loopless::{schema, stage, util};
+        // A workspace that is not a git repository (the mock agent's) has no tree to read: the
+        // empty tree stands in, and the report carries the warning `no_git`.
+        let no_git = before.is_none();
+        let empty = "4b825dc642cb6eb9a060e54bf8d3f1a2d68db1b0".to_owned();
+        let (tree_start, head) = before.unwrap_or((empty.clone(), "0".repeat(40)));
+        let tree_end = if no_git {
+            empty
+        } else if let Ok(t) = util::tree_id(repo) {
+            t
+        } else {
+            return;
+        };
+        let commits: u64 = util::git(repo, &["rev-list", "--count", &format!("{head}..HEAD")])
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
+        let at_start: u64 = util::git(repo, &["rev-list", "--count", &head])
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(1);
+        let (mut files, mut ins, mut del) = (0, 0, 0);
+        if tree_end != tree_start
+            && let Ok(ns) = util::git(repo, &["diff", "--numstat", &tree_start, &tree_end])
+        {
+            for l in ns.lines() {
+                let mut p = l.split('\t');
+                files += 1;
+                ins += p.next().and_then(|x| x.parse::<u64>().ok()).unwrap_or(0);
+                del += p.next().and_then(|x| x.parse::<u64>().ok()).unwrap_or(0);
+            }
+        }
+        let report = stage::session_report(&stage::StageInput {
+            req,
+            outcome: out,
+            agent_name: self.agent.name(),
+            task: &cell.task,
+            base_sha: &head,
+            commits_at_start: at_start,
+            tree_start: &tree_start,
+            tree_end: &tree_end,
+            commits,
+            files,
+            insertions: ins,
+            deletions: del,
+            no_git,
+        });
+        let problems =
+            schema::check_as("session", &report).unwrap_or_else(|e| vec![format!("{e:#}")]);
+        if !problems.is_empty() {
+            self.emit(Event::Log {
+                id: cell.id(),
+                line: format!("session report left out: {}", problems.join("; ")),
+            });
+            return;
+        }
+        let dir = self.store.cell_dir(&cell.id()).join("sessions");
+        let name = format!("{}-{}.json", req.role, req.round);
+        if std::fs::create_dir_all(&dir).is_ok()
+            && let Ok(text) = serde_json::to_string_pretty(&report)
+        {
+            drop(std::fs::write(dir.join(name), text + "\n"));
         }
     }
 }
