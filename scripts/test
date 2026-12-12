@@ -1,0 +1,31 @@
+#!/usr/bin/env sh
+# Tests: CI runs it in the `test` job, `scripts/check` locally.
+# JUnit XML reports go to reports/: CI turns them into the job summary and annotations, and
+# keeps them as an artifact.
+#
+# CHECK_TIER=light runs only the tests of what changed since the git ref CHECK_BASE (CI gives
+# the base branch); unset or heavy, every test. Locally, for a pull request into a delivery
+# branch: CHECK_TIER=light CHECK_BASE=origin/delivery/<name> ./scripts/test
+set -eu
+cd "$(dirname "$0")/.."
+tier="${CHECK_TIER:-heavy}"
+if [ "$tier" = "light" ] && [ -z "${CHECK_BASE:-}" ]; then
+  echo "test: CHECK_TIER=light needs CHECK_BASE, the git ref to compare with" >&2
+  exit 2
+fi
+
+if [ "$tier" = "light" ]; then
+  # Add the project's fast tests of what changed since $CHECK_BASE here, if any.
+  echo "test: light tier, the tests run in the heavy tier"
+  exit 0
+fi
+# Add the project's tests here (cargo nextest --profile ci, vitest --reporter=junit,
+# pytest --junitxml, go-junit-report…).
+./bench list >/dev/null
+d=$(mktemp -d)
+./bench leak-check "$d" >/dev/null
+cp "$(find hidden/tasks -name gold.patch | head -n 1)" "$d/leaked.patch"
+if ./bench leak-check "$d" >/dev/null 2>&1; then echo "test: the leak check missed a planted hidden file" >&2; exit 1; fi
+rm -rf "$d"
+python3 ./report.py >/dev/null 2>&1 || true
+echo "test: ok"

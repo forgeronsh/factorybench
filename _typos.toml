@@ -1,0 +1,6 @@
+# Spelling exceptions: words that are right in this repository.
+[default.extend-identifiers]
+iy = "iy"
+
+[files]
+extend-exclude = ["hidden/**", "NOTICE.md", "LICENSE", "bun.lock", "Cargo.lock"]

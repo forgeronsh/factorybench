@@ -1,0 +1,7 @@
+{
+ "id": "c-rs-02",
+ "task": "rs-02-smart-case-inline-flags",
+ "kind": "clean",
+ "keywords": [],
+ "desc": "upstream fix and tests"
+}

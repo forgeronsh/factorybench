@@ -1,0 +1,61 @@
+name: setup
+description: >-
+  Installs proto and the tools of .prototools, then what the project's files call for:
+  the packages when there is a bun.lock, the Rust tools when there is a Cargo.toml. With caches.
+
+inputs:
+  path:
+    description: The project's folder, relative to the workspace (the template's own tests use it).
+    default: "."
+
+runs:
+  using: composite
+  steps:
+    - uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
+      with:
+        # renovate: datasource=github-releases depName=moonrepo/proto extractVersion=^v(?<version>.+)$
+        proto-version: "0.64.2"
+    - id: detect
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: |
+        if grep -qE '^[[:space:]]*[a-z][a-z0-9-]*[[:space:]]*=' .prototools 2>/dev/null; then echo "proto=true" >> "$GITHUB_OUTPUT"; fi
+        if [ -f bun.lock ]; then echo "bun=true" >> "$GITHUB_OUTPUT"; fi
+        if [ -f Cargo.toml ]; then echo "rust=true" >> "$GITHUB_OUTPUT"; fi
+    - name: Install the tools of .prototools
+      if: steps.detect.outputs.proto == 'true'
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: proto install
+
+    - if: steps.detect.outputs.bun == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ hashFiles(format('{0}/bun.lock', inputs.path)) }}
+        restore-keys: bun-${{ runner.os }}-
+    - name: Install the packages
+      if: steps.detect.outputs.bun == 'true'
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: bun install --frozen-lockfile
+
+    - if: steps.detect.outputs.rust == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          ${{ inputs.path }}/target
+        key: cargo-${{ runner.os }}-${{ github.job }}-${{ hashFiles(format('{0}/rust-toolchain.toml', inputs.path), format('{0}/Cargo.lock', inputs.path)) }}
+        restore-keys: cargo-${{ runner.os }}-${{ github.job }}-
+    - name: Install the Rust toolchain of rust-toolchain.toml
+      if: steps.detect.outputs.rust == 'true'
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: rustup show active-toolchain || rustup toolchain install
+    - if: steps.detect.outputs.rust == 'true'
+      uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+      with:
+        tool: cargo-nextest@0.9.152,cargo-deny@0.22.3

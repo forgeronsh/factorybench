@@ -1,0 +1,15 @@
+{
+ "id": "rs-04-cache-build-progress-stdout",
+ "lang": "rust",
+ "tier": 3,
+ "source": "github sharkdp/bat issue #4129, fix commits 3aa7ebb7ed12c62989887cf77887864267964d50 + 63ed796b (test helper follow-up), 2026-11-15: https://github.com/sharkdp/bat/issues/4129 ; not in SWE-bench Multilingual / Multi-SWE-bench (post-dates them)",
+ "license": "MIT OR Apache-2.0",
+ "repo": "https://github.com/sharkdp/bat.git",
+ "base_commit": "49acf7a766ee0abd1217ebb4d0ab21f77e90789b",
+ "setup": "cargo fetch --locked && cargo build --locked && cargo test --locked --no-run --lib --test integration_tests",
+ "setup_timeout": 1200,
+ "visible_check": "cargo test --locked -q --lib && cargo test --locked -q --test integration_tests -- cache_",
+ "hidden_cmd": "cargo test --locked -q --test integration_tests -- cache_auto_build_plain_output_clean_stdout --exact",
+ "timeout": 900,
+ "labels": []
+}

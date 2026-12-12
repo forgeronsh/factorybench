@@ -1,0 +1,10 @@
+# Versions of the project's tools, installed by proto (https://moonrepo.dev/proto):
+# `scripts/setup` runs `proto install` locally, `.github/actions/setup` in CI. Exact versions.
+#
+# node = "24.21.0"
+# bun = "1.4.4"
+# moon = "2.6.2"
+# go = "1.25.5"
+# python = "3.13.11"
+#
+# Rust is not pinned here: rustup reads `rust-toolchain.toml`.

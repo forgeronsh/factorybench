@@ -1,0 +1,17 @@
+name: Documentation
+description: Something is missing, wrong or unclear in the docs
+labels: [documentation]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: The file or page.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is missing or wrong
+    validations:
+      required: true

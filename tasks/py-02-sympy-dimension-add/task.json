@@ -1,0 +1,15 @@
+{
+ "id": "py-02-sympy-dimension-add",
+ "lang": "python",
+ "tier": 3,
+ "source": "SWE-bench Verified sympy__sympy-24213 (princeton-nlp/SWE-bench_Verified)",
+ "license": "BSD-3-Clause",
+ "repo": "https://github.com/sympy/sympy.git",
+ "base_commit": "e8c22f6eac7314be8d92590bfff92ced79ee03e2",
+ "setup": "python3 -m pip install -q mpmath pytest",
+ "setup_timeout": 300,
+ "visible_check": "python3 -m pytest -q -x sympy/physics/units/tests/test_quantities.py",
+ "hidden_cmd": "python3 -m pytest -q sympy/physics/units/tests/test_quantities.py",
+ "timeout": 600,
+ "labels": []
+}

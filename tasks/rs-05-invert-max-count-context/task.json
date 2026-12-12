@@ -1,0 +1,23 @@
+{
+ "id": "rs-05-invert-max-count-context",
+ "lang": "rust",
+ "tier": 4,
+ "source": "github BurntSushi/ripgrep issue #3593, fix commit 991405e86e94c2b1e00e98cc6315728694d59eda (2026-11-12): https://github.com/BurntSushi/ripgrep/issues/3593 ; not in SWE-bench Multilingual / Multi-SWE-bench (post-dates them)",
+ "license": "Unlicense OR MIT",
+ "repo": "https://github.com/BurntSushi/ripgrep.git",
+ "base_commit": "16f9b2e64a42c43a469f72260226a6c65a4c88b9",
+ "setup": "cargo fetch --locked && cargo build --locked && cargo test --locked --no-run --test integration && cargo test --locked --no-run -p grep-searcher --lib",
+ "setup_timeout": 900,
+ "visible_check": "cargo test --locked -q -p grep-searcher --lib",
+ "hidden_cmd": "cargo test --locked -q -p grep-searcher --lib -- regression_3593 && cargo test --locked -q --test integration -- regression::r3593 --exact",
+ "timeout": 600,
+ "labels": [
+  "review:logic"
+ ],
+ "scope_extra": [
+  "crates/searcher/src/searcher/glue.rs",
+  "crates/searcher/src/searcher/mod.rs",
+  "crates/searcher/src/searcher/invert_limit.rs",
+  "tests/regression.rs"
+ ]
+}

@@ -1,0 +1,29 @@
+# The settings of the dependency review (job `dependencies` of .github/workflows/ci.yml), read
+# through the action's `config-file` input. One register: the licence policy and its exceptions.
+
+# Refuse a dependency with a known vulnerability of this severity or worse.
+fail-on-severity: moderate
+
+# The licences a dependency may have: exactly the `[licenses] allow` list of the deny.toml that
+# forgeronsh/template gives a Rust project, so that cargo deny and this review apply one policy
+# whatever the language; where deny.toml exists, change both together. No GPL, AGPL or LGPL licence
+# is ever added. An expression passes when one of its branches is allowed (MIT OR LGPL-2.1-or-later
+# passes under MIT). A permissive licence missing here is added in a pull request.
+allow-licenses:
+  - Apache-2.0
+  - Apache-2.0 WITH LLVM-exception
+  - MIT
+  - MIT-0
+  - Zlib
+  - Unicode-3.0
+  - Unlicense
+  - BSL-1.0
+  - CC0-1.0
+  - ISC
+  - BSD-3-Clause
+
+# Exceptions: one package each, by package URL, never a licence. Every entry has a comment above
+# it that says why, who accepted it and when, for example:
+#   # Why: <reason>. Accepted by <name> on <YYYY-MM-DD>.
+#   - pkg:cargo/example-crate@1.2.3
+allow-dependencies-licenses: []

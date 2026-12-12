@@ -1,0 +1,8 @@
+# Secret scanning (the gitleaks hook and the Secrets workflow): the default rules of gitleaks.
+# A false positive goes in an allowlist, with the reason; never turn the scan off. Example:
+#
+# [[allowlists]]
+# description = "Test fixtures with fake values"
+# paths = ['''^tests/fixtures/''']
+[extend]
+useDefault = true

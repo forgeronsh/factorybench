@@ -1,0 +1,29 @@
+diff --git a/src/utils.ts b/src/utils.ts
+index db7c2c2..d31af10 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -319,6 +319,11 @@ export function withoutBase(input: string, base: string) {
+   if (!input.startsWith(_base)) {
+     return input;
+   }
++  // Ensure '/admin-dashboard' is not considered as having base '/admin/'
++  const nextChar = input[_base.length];
++  if (nextChar && nextChar !== "/" && nextChar !== "?") {
++    return input;
++  }
+   const trimmed = input.slice(_base.length);
+   return trimmed[0] === "/" ? trimmed : "/" + trimmed;
+ }
+diff --git a/test/base.test.ts b/test/base.test.ts
+index ed684d1..e5e598b 100644
+--- a/test/base.test.ts
++++ b/test/base.test.ts
+@@ -24,6 +24,8 @@ describe("withBase", () => {
+ 
+ describe("withoutBase", () => {
+   const tests = [
++    { base: "/admin/", input: "/admin-dashboard", out: "/admin-dashboard" },
++    { base: "/admin", input: "/admin/x", out: "/x" },
+     { base: "/", input: "/", out: "/" },
+     { base: "/foo", input: "/", out: "/" },
+     { base: "/foo/", input: "/", out: "/" },

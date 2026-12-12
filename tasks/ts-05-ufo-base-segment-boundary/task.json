@@ -1,0 +1,15 @@
+{
+ "id": "ts-05-ufo-base-segment-boundary",
+ "lang": "typescript",
+ "tier": 4,
+ "source": "github unjs/ufo PR #313 (merged 2026-01-14, commit eb29945), from nuxt/nuxt issue #33924: https://github.com/unjs/ufo/pull/313 https://github.com/nuxt/nuxt/issues/33924 ; not in SWE-bench-like sets",
+ "license": "MIT",
+ "repo": "https://github.com/unjs/ufo.git",
+ "base_commit": "5fb179d51384301ffb66b48e213863a27cadd1ff",
+ "setup": "pnpm install --frozen-lockfile --ignore-scripts",
+ "setup_timeout": 600,
+ "visible_check": "npx vitest run test/join.test.ts test/utilities.test.ts test/base.test.ts",
+ "hidden_cmd": "npx vitest run test/base.test.ts",
+ "timeout": 300,
+ "labels": ["review:logic"]
+}
