@@ -1,14 +1,26 @@
+use std::process::ExitCode;
+
 use clap::Parser;
 use factorybench::cli::{self, Cli, Command};
+use factorybench::exec;
 
-fn main() {
+#[tokio::main]
+async fn main() -> ExitCode {
     let cli = Cli::parse();
-    let result = match &cli.command {
-        Command::Plan(args) => cli::plan(args),
-        Command::Validate { methods } => cli::validate(methods),
+    let result = match cli.command {
+        Command::Plan(args) => cli::plan(&args).map(|()| ExitCode::SUCCESS),
+        Command::Validate { methods } => cli::validate(&methods).map(|()| ExitCode::SUCCESS),
+        Command::Run(cmd) => exec::run(cmd).await,
+        Command::Resume(cmd) => exec::resume(cmd).await,
+        Command::Report(cmd) => exec::report_cmd(cmd),
+        Command::Tasks { dir } => exec::tasks_cmd(&dir),
+        Command::Doctor(args) => exec::doctor(&args).await,
     };
-    if let Err(e) = result {
-        eprintln!("fb: {e:#}");
-        std::process::exit(2);
+    match result {
+        Ok(code) => code,
+        Err(e) => {
+            eprintln!("fb: {e:#}");
+            ExitCode::from(2)
+        }
     }
 }

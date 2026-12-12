@@ -8,6 +8,7 @@ use clap::{Args, Parser, Subcommand};
 use crate::config::{AgentKind, Config, Keep};
 use crate::matrix::{self, Filter};
 use crate::spec::MethodSpec;
+use crate::ui::UiKind;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -21,18 +22,77 @@ pub struct Cli {
 }
 
 #[derive(Debug, Subcommand)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "one command is parsed once per process"
-)]
 pub enum Command {
     /// Show what a run would do: the cells, the limits, the command of a session.
     Plan(RunArgs),
+    /// Run the benchmark.
+    Run(RunCmd),
+    /// Continue an interrupted run: the cells that finished are not run again.
+    Resume(ResumeCmd),
+    /// Print the results of a run, and write report.md and report.json next to it.
+    Report(ReportCmd),
+    /// List the tasks of the bench.
+    Tasks {
+        #[arg(long, default_value = "tasks")]
+        dir: PathBuf,
+    },
+    /// Check that what a real run needs is there: claude, the harness, the hidden pack.
+    Doctor(RunArgs),
     /// Check method specs, and the files they read.
     Validate {
         /// Spec files or names (`old` is `methods/old.toml`). Default: every spec of `methods/`.
         methods: Vec<String>,
     },
+}
+
+#[derive(Debug, Args)]
+pub struct RunCmd {
+    #[command(flatten)]
+    pub args: RunArgs,
+    #[command(flatten)]
+    pub show: ShowArgs,
+    /// Continue the run already in the output directory.
+    #[arg(long)]
+    pub resume: bool,
+    /// With --resume: continue even if a method changed since.
+    #[arg(long)]
+    pub force: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ShowArgs {
+    #[arg(long, value_enum, default_value_t = UiKind::Auto)]
+    pub ui: UiKind,
+    /// Plain mode: print every log line of the sessions too.
+    #[arg(short, long)]
+    pub verbose: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ResumeCmd {
+    /// Output directory of the run.
+    pub out: PathBuf,
+    #[command(flatten)]
+    pub show: ShowArgs,
+    #[arg(long)]
+    pub force: bool,
+    /// Cells at once (default: as in the first part).
+    #[arg(short = 'j', long)]
+    pub max_cells: Option<usize>,
+}
+
+#[derive(Debug, Args)]
+pub struct ReportCmd {
+    /// Output directory of a run, or a runs.jsonl file (also those of report.py).
+    pub path: PathBuf,
+    #[arg(long, default_value = "tasks")]
+    pub tasks_dir: PathBuf,
+    /// Do not write report.md and report.json.
+    #[arg(long)]
+    pub no_files: bool,
+    /// Only print JSON.
+    #[arg(long)]
+    pub json: bool,
 }
 
 /// Everything a run is made of. A flag wins over the config file, the file over the defaults.
@@ -52,6 +112,9 @@ pub struct RunArgs {
     pub work: Option<PathBuf>,
     #[arg(long, value_enum)]
     pub agent: Option<AgentKind>,
+    /// Directory of the tasks (default tasks).
+    #[arg(long)]
+    pub tasks_dir: Option<PathBuf>,
     /// Tasks: globs on ids, repeatable (`ts-*`).
     #[arg(short, long = "task")]
     pub tasks: Vec<String>,
@@ -94,6 +157,12 @@ pub struct RunArgs {
     /// Seed of the mock agent.
     #[arg(long)]
     pub mock_seed: Option<u64>,
+    /// Simulated seconds per real second of the mock agent.
+    #[arg(long)]
+    pub mock_speed: Option<f64>,
+    /// Probability that a mock session hits an infrastructure error.
+    #[arg(long)]
+    pub mock_error_rate: Option<f64>,
 }
 
 fn parse_per_model(s: &str) -> Result<(String, usize), String> {
@@ -132,6 +201,9 @@ impl RunArgs {
         }
         if let Some(v) = self.agent {
             cfg.agent = v;
+        }
+        if let Some(v) = &self.tasks_dir {
+            cfg.tasks_dir.clone_from(v);
         }
         if !self.tasks.is_empty() {
             cfg.select.tasks.clone_from(&self.tasks);
@@ -177,6 +249,12 @@ impl RunArgs {
         }
         if let Some(v) = self.mock_seed {
             cfg.mock.seed = v;
+        }
+        if let Some(v) = self.mock_speed {
+            cfg.mock.speed = v;
+        }
+        if let Some(v) = self.mock_error_rate {
+            cfg.mock.error_rate = v;
         }
         if cfg.select.methods.is_empty() {
             bail!("no method: give --method <name or file> or select.methods in the config");
