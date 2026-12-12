@@ -56,6 +56,151 @@ Prerequisites: git, Python 3 (standard library only), and per task: node 22 with
 
 Rules of a measured run: score runs one at a time (parallel Rust scoring produced a flaky failure; `bench score` retries a failure once and records it); at least 3 runs per task and method; run the same tasks for every method; never tune a method on the tasks you report, keep some aside as a holdout.
 
+## The runner: `fb`
+
+`fb` is the autonomous form of the bench, a Rust command line tool. It runs the cells (task x method x model x run) in parallel, drives the agents, scores each cell with the harness, writes the same `runs.jsonl` rows as `report.py`, and can be stopped and resumed. The design and what it takes from other runners are in [notes/runner.md](notes/runner.md).
+
+```sh
+cargo build --release            # target/release/fb (Rust 1.93, see rust-toolchain.toml)
+fb doctor                        # what a real run needs: claude, login, harness, hidden pack
+fb validate                      # the method specs of methods/ and the files they read
+fb plan -m raw -m v2 -t 'ts-0*' --runs 3                   # what a run would do, without running
+fb run --agent mock -m raw -m old -m v2 -t 'ts-0*' --runs 2   # whole machinery, no model, no cost
+fb run -c examples/factorybench.toml                       # a real run from a config file
+fb resume runs/first-comparison                            # after Ctrl-C, a crash or the budget
+fb report runs/first-comparison                            # scores, report.md, report.json
+fb report results/first-data/runs.jsonl                    # also reads the rows of report.py
+```
+
+Run it for real on a machine you do not mind losing: the agents run commands in the repositories, and the task setups run `npm ci`, cargo builds and the like. You need Claude Code (`claude` on the PATH, logged in with `claude auth login`, or `ANTHROPIC_API_KEY`), the private hidden pack (`--hidden` or `FACTORYBENCH_HIDDEN`), and the toolchains of the tasks you pick (see Use above). `--agent claude` is the default; `--agent mock` needs none of this.
+
+### Config and flags
+
+A config file (see [examples/factorybench.toml](examples/factorybench.toml), every key commented) and flags describe a run; a flag wins over the file. The main knobs:
+
+| What | Config | Flag |
+| --- | --- | --- |
+| tasks (globs on ids), languages, tiers | `select.tasks`, `langs`, `tiers` | `-t`, `--lang`, `--tier` |
+| methods, models, runs per cell | `select.methods`, `models`, `runs` | `-m`, `-M`, `-r` |
+| cells at once | `concurrency.cells` | `-j` |
+| distinct tasks at once | `concurrency.tasks` | `--max-tasks` |
+| sessions per model | `concurrency.per_model`, `model_default` | `--per-model opus=2` |
+| scorings at once (keep 1) | `concurrency.score` | |
+| cell timeout, budget, retries | `limits.*` | `--timeout`, `--budget-usd` |
+| the agent | `agent` | `--agent claude\|mock\|cloud` |
+| output | `out`, `work` | `-o`, `--work` |
+
+Screens: `--ui tui` (default on a terminal), `plain` (log lines for CI, `-v` adds the session lines), `json` (one event per line), `quiet`. Exit code 0 when every cell has a verdict, 1 when some cells ended in an infrastructure error, 130 when cancelled, 3 when the budget stopped it, 2 on a usage error. Ctrl-C (or `q`) stops the sessions and their process groups, keeps every finished result, and prints the `fb resume` command; a second Ctrl-C quits at once.
+
+```text
+runs/<name>/run.json            manifest: the config, a digest of each method, the cells
+runs/<name>/runs.jsonl          one row per finished cell (the format of report.py)
+runs/<name>/cells/<id>/result.json   written last: its presence means the cell is done
+runs/<name>/cells/<id>/logs/    raw output of each agent session
+runs/<name>/events.jsonl        every event, with a timestamp
+runs/<name>/report.md, report.json
+```
+
+`fb resume` refuses to continue if a method spec or its instruction files changed since the run began (they would no longer be comparable); `--force` overrides it.
+
+### Methods
+
+A method is a TOML file in [methods/](methods/): the roles (author, coder, reviewer, fixer), their instruction files, a model per role, budgets, tools and the review policy. `fb validate` checks it, `fb prompt <method> <task> <role> --run-dir <dir>` prints what an agent would get, and the skill `fb-method` documents the format. Three specs ship: `raw` (the baseline: the raw ticket), `old` (the current Nanofactory method) and `v2` (the proposal of forgeronsh/nanofactory PR 73; set `V2_DIR` to `proposals/v2/plugin` of that branch, and `NANOFACTORY_DIR` for `old`). The same specs drive the subagent form.
+
+### The screen
+
+The frames below are produced by `fb run --agent mock --ui snapshot` (a mock run: no model, the numbers mean nothing).
+
+```text
+┌ fb  run · mock agent · /tmp/fbs/out RUNNING ───────────────────────────────────────────────────────────────────────────────────┐
+│███████████████████████████████████████████████████████████15/30  50%                                                           │
+│ ● 5 running  ✓ 11 pass  ✗ 4 fail  ! 0 error  · 10 queued                                                                       │
+│ elapsed 4s  ETA 5s  tokens 1.7M  cost $24.99  parallel 4                                                                       │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ cells · filter: all · sort: status · 30 shown ─────────────────────────────────────────────────────────────────────────────────┐
+│    task                                                 method   model        run  stage          time    tokens  $       tools│
+│▶⠋  ts-03-remeda-lazy-fractional-…                       old      sonnet       r1   reviewer       2s      154k    0.86    9    │
+│ ⠋  ts-03-remeda-lazy-fractional-…                       old      opus         r1   reviewer       2s      97k     2.71    9    │
+│ ⠋  ts-03-remeda-lazy-fractional-…                       v2       opus         r1   coder          0s      29k     0.82    7    │
+│ ⠋  ts-04-vue-sync-watch-order                           old      sonnet       r1   reviewer       0s      88k     0.49    10   │
+│ ⠋  ts-04-vue-sync-watch-order                           old      opus         r1   coder          0s      20k     0.56    2    │
+│ ✗  ts-01-ts-pattern-unprintable-…                       old      sonnet       r1   done           2s      259k    1.44    12   │
+│ ✗  ts-01-ts-pattern-unprintable-…                       raw      opus         r1   done           1s      82k     2.28    7    │
+│ ✗  ts-02-pathe-resolve-unc                              old      sonnet       r1   timeout        0s      31k     0.17    6    │
+│ ✗  ts-02-pathe-resolve-unc                              old      opus         r1   timeout        0s      31k     0.88    4    │
+│ ·  ts-04-vue-sync-watch-order                           raw      sonnet       r1                                               │
+│ ·  ts-04-vue-sync-watch-order                           raw      opus         r1                                               │
+│ ·  ts-04-vue-sync-watch-order                           v2       sonnet       r1                                               │
+│ ·  ts-04-vue-sync-watch-order                           v2       opus         r1                                               │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ ts-03-remeda-lazy-fractional-counts__old__sonnet__r1 · following ──────────────────────────────────────────────────────────────┐
+│Read src/lib.rs                                                                                                                 │
+│Edit src/lib.rs                                                                                                                 │
+│Edit src/lib.rs                                                                                                                 │
+│Bash git diff --stat                                                                                                            │
+│Bash ./scripts/check                                                                                                            │
+│── reviewer (sonnet) ──                                                                                                         │
+│mock reviewer on sonnet (seed 11)                                                                                               │
+│Edit tests/main.rs                                                                                                              │
+│Read src/lib.rs                                                                                                                 │
+│Bash ./scripts/check                                                                                                            │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ q  cancel  p  pause  tab  scores  j/k  move  f  filter  s  sort  enter  log  ?  help
+```
+
+The second tab shows the live 0 to 10 scores of the cells finished so far:
+
+```text
+┌ fb  run · mock agent · /tmp/fbs/out FINISHED ──────────────────────────────────────────────────────────────────────────────────┐
+│██████████████████████████████████████████████████████████30/30  100% ██████████████████████████████████████████████████████████│
+│ ● 0 running  ✓ 25 pass  ✗ 5 fail  ! 0 error  · 0 queued                                                                        │
+│ elapsed 10s  ETA done  tokens 3.2M  cost $49.55  parallel 4                                                                    │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ live scores (0 to 10, finished cells only) ────────────────────────────────────────────────────────────────────────────────────┐
+│                                                                                                                                │
+│run: 30 runs, 5 tasks, cost $49.55                                                                                              │
+│                                                                                                                                │
+│Scores per method (0 to 10)                                                                                                     │
+│method  pass  overall  core  success  reliab.  cost  speed  scope  msgs  review  tokens  time  $/run                            │
+│────────────────────────────────────────────────────────────────────────────────────────────────────                            │
+│old     7/10      5.2   5.1      7.0      6.0   1.0    0.9   10.0   2.1     7.8    160k  685s  $2.28                            │
+│raw     9/10      8.2   8.2      9.0      8.0   8.4    4.2   10.0   7.5     n/a     62k  121s  $1.05                            │
+│v2      9/10      7.5   7.5      9.0      8.0   5.3    3.7   10.0   6.4     8.6    100k  129s  $1.62                            │
+│                                                                                                                                │
+│Scores per method and model                                                                                                     │
+│method / model  pass  overall  core  success  reliab.  cost  speed  scope  msgs  review  tokens  time  $/run                    │
+│────────────────────────────────────────────────────────────────────────────────────────────────────────────                    │
+│old / opus       4/5      6.4   6.1      8.0      8.0   2.0    1.6   10.0   4.1    10.0    126k  648s  $3.50                    │
+│old / sonnet     3/5      4.3   4.4      6.0      6.0   0.1    0.2   10.0   0.1     5.5    193k  721s  $1.07                    │
+│raw / opus       4/5      7.6   7.7      8.0      8.0   7.5    4.3   10.0   6.1     n/a     64k  114s  $1.77                    │
+│raw / sonnet     5/5      9.1   9.1     10.0     10.0   9.3    4.1   10.0   9.0     n/a     60k  129s  $0.33                    │
+│v2 / opus        4/5      6.9   6.8      8.0      8.0   4.8    2.0   10.0   6.0     8.0     96k  156s  $2.66                    │
+│v2 / sonnet      5/5      8.5   8.5     10.0     10.0   5.8    5.4   10.0   6.7     9.2    104k  102s  $0.57                    │
+│                                                                                                                                │
+│Paired comparisons (95% bootstrap over tasks)                                                                                   │
+│  raw vs old: pass +0.20 [+0.00, +0.60] not distinguishable from 0; tokens x0.67 [x0.47, x1.17] not distinguishable from 1 (5 pa│
+│  v2 vs old: pass +0.20 [-0.20, +0.70] not distinguishable from 0; tokens x0.67 [x0.44, x1.22] not distinguishable from 1 (5 pai│
+│  v2 vs raw: pass +0.00 [-0.30, +0.30] not distinguishable from 0; tokens x1.01 [x0.78, x1.29] not distinguishable from 1 (5 pai│
+│                                                                                                                                │
+│(press 2 or tab to come back to the cells)                                                                                      │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ q  quit  tab  scores  j/k  move  f  filter  s  sort  enter  log  ?  help
+```
+
+Keys: `j k` move, `f` filter (running, fail+error, done, queued), `s` sort, `tab` scores, `enter` log full screen, `p` pause, `q` cancel, `?` help.
+
+### Subagent form
+
+Without the CLI, Claude can run the bench with subagents (less objective, practical): the skills `fb-subagents` (run) and `fb-method` (write a method) are in `.claude/skills/`. They use the same method specs and `fb prompt`, score with `bench` and `report.py record`, and read the results with `fb report`.
+
+### Cloud sessions and other agents
+
+`agent = "cloud"` runs each session as a Claude Code cloud session: specified and coded from the documentation, **not tested** (see [notes/cloud.md](notes/cloud.md) for what it needs and what is unknown). Another agent (Codex, a script) is one more implementation of the `Agent` trait: see "Adding an agent" in [notes/runner.md](notes/runner.md).
+
+### What is tested, and what is not
+
+Tested in CI: the method specs, the scores against `report.py`, the parsing and command construction of `claude -p` on fixtures, process timeout and group kill, the mock agent, the whole runner end to end on the mock (parallel cells, resume, Ctrl-C then resume without duplicates), the UI on a fake terminal. **Not tested**: the real `claude -p` (the fixtures in `crates/factorybench/tests/fixtures/claude/` were written from the documented schema, not recorded, replace them with recordings), the real harness with the hidden pack driven by `fb`, the cloud agent.
+
 ## Objectives and scale
 
 Every run gives raw numbers. Each objective becomes a score from 0 to 10; a task's score is the mean over its runs; a method's score is the mean over tasks.

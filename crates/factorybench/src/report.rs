@@ -152,7 +152,7 @@ pub fn build(name: &str, rows: &[RunRow], results: &[CellResult]) -> Report {
         by_lang,
         comparisons,
         errors,
-        cost_usd: results.iter().map(|r| r.cost_usd).sum(),
+        cost_usd: results.iter().fold(0.0, |s, r| s + r.cost_usd),
         extra: BTreeMap::new(),
     }
 }
