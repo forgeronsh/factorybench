@@ -453,6 +453,38 @@ mod tests {
         );
     }
 
+    /// A real recording (claude 2.1.326, ts-05, raw method, sonnet), scrubbed of paths.
+    #[test]
+    fn parses_a_real_recording() {
+        let s = fixture("real_ts05");
+        let o = finish(&s, Some(0), "", 1.0).unwrap();
+        assert_eq!(o.status, AgentStatus::Ok);
+        assert_eq!(o.turns, 7);
+        assert_eq!(o.tool_calls, 6);
+        assert!((o.cost_usd - 0.2017366).abs() < 1e-9);
+        assert_eq!(o.usage.output, 1926);
+        assert_eq!(o.usage.cache_read, 301_926);
+        assert_eq!(o.usage.cache_creation, 38_064);
+        assert!(o.text.starts_with("`withoutBase` and `withBase`"));
+        assert_eq!(s.model.as_deref(), Some("claude-sonnet-5-5"));
+        assert_eq!(
+            o.usage.tokens(crate::config::TokenBasis::Billable),
+            14 + 1926 + 38_064
+        );
+    }
+
+    /// In a real stream the per-message `output_tokens` are snapshots taken before the message
+    /// ends: the live sum (314) is far below the final count (1926), cache reads match exactly.
+    /// The live figure is a lower bound for display; the result message is the figure that counts.
+    #[test]
+    fn live_usage_of_a_real_stream_is_a_lower_bound() {
+        let s = fixture("real_ts05");
+        let live = s.usage_so_far();
+        assert_eq!(live.output, 314);
+        assert_eq!(live.cache_read, 301_926);
+        assert!(live.output < 1926);
+    }
+
     #[test]
     fn live_usage_counts_each_message_once() {
         let s = fixture("success");

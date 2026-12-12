@@ -154,3 +154,28 @@ pub fn by_name(name: &str, stdout: &[u8]) -> Extract {
         _ => none(stdout),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The real recording from `tests/fixtures/claude/real_ts05.jsonl` (claude 2.1.326).
+    #[test]
+    fn reads_a_real_claude_stream() {
+        let raw = std::fs::read("tests/fixtures/claude/real_ts05.jsonl").unwrap();
+        let e = claude_stream_json(&raw);
+        let u = &e.usage;
+        assert_eq!(u["tokens_in"]["value"], 14);
+        assert_eq!(u["tokens_out"]["value"], 1926);
+        assert_eq!(u["cache_read"]["value"], 301_926);
+        assert_eq!(u["cache_write"]["value"], 38_064);
+        assert_eq!(u["turns"]["value"], 7);
+        assert_eq!(u["tool_calls"]["value"], 6);
+        assert_eq!(u["cost_usd"]["value"], 0.2017366);
+        assert_eq!(e.claim.as_ref().map(|c| c.0.as_str()), Some("ok"));
+        assert!(
+            e.final_message
+                .is_some_and(|m| m.starts_with("`withoutBase`"))
+        );
+    }
+}

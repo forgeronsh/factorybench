@@ -76,11 +76,36 @@ not touch. The visible check passed in all six runs; the hidden tests were not r
 no template, the one-line instruction in `spec/hooks.md`, and no caveman. Not measured: the
 effect on reasoning quality of a hard terse style on harder tasks, and a real caveman install.
 
+## First real stream
+
+Ely's first real run (claude 2.1.326, sonnet, ts-05, method raw, 21 s, $0.20) is recorded as
+`crates/loopless/tests/fixtures/claude/real_ts05.jsonl`, scrubbed of paths. Both parsers (the bench
+adapter in `agent/claude.rs`, the harness extractor in `loopless/extract.rs`) read it with no
+change, and the totals match the result message and the session report to the unit. What it
+showed against the hand-written assumptions:
+
+- Output is noisier than documented: 4 `hook_started` and 4 `hook_response`, `ui_*`, `thinking_tokens`,
+  `rate_limit_event` lines around 10 assistant and 6 user lines. Unknown types are ignored, which
+  is right. The init line carries the user's plugin paths and MCP list: scrub before sharing.
+- One API message is split over several `assistant` lines with the same `message.id`, one per
+  content block (thinking, text, tool_use). Counting tool_use blocks (6) matches `usage`'s
+  count of tool calls, and `num_turns` is 7.
+- Per-message `output_tokens` are snapshots taken before the message ends: the live sum is 314,
+  the result says 1926. Cache reads are exact. The live figure is a lower bound, only for display;
+  the result message is what counts.
+- Most of the context is cache: 301,926 read against 14 input and 38,064 written. The tokens
+  column of the bench (40,004) is input plus output plus cache written, without cache reads.
+  This is a choice (`TokenBasis::Billable`), not a measure of the context size.
+- The result carries `total_cost_usd` (0.2017366), `modelUsage` per model with `costBasis`
+  ("list"), `terminal_reason`, `permission_denials`, `ttft_ms`. None is used yet; `modelUsage`
+  would give a cost split per model if a method mixes models.
+- The agent committed twice (a failing test, then a fix) on a branch `nf-1` it named itself: the
+  bench counts `commits: 2`, which the change summary shows correctly.
+
 ## Not proven
 
-- No real `claude -p` run: the container is not signed in. `claude-stream-json` is written from
-  the documented format and the existing fixtures, which are hand-written. First real run:
-  `notes/first-real-run.md`, then record a real stream and replay it as a fixture.
+- Only one real `claude -p` stream was checked (see "First real stream"); the error fixtures
+  (`error_max_turns`, `auth_error`) are still hand-written.
 - The trial replays diffs: the agents were Sonnet subagents, not processes launched by `loopless`.
   The harness part (phases, change, check, hooks) ran on real diffs; the agent part did not run
   through it. n = 2, one task, no effect size.
