@@ -118,7 +118,7 @@ The agent's exit code is never the harness's exit code: it is `outcome.exit_code
 - **H5** Default mode: `worktree` when the repository is a local clone that contains the base,
   `full` otherwise. A benchmark sets the mode explicitly.
 - **H6** Stop: SIGTERM to the process group, `grace_s` (default 5), then SIGKILL to what is left
-  (as `crates/factorybench/src/agent/proc.rs`). What the agent left before a timeout is measured
+  (as `crates/loopless/src/agent/proc.rs`). What the agent left before a timeout is measured
   and checked: a timeout is a result.
 - **H7** The change is measured without touching the agent's index, refs or files (for example
   with a temporary index file): tree at start, tree at end, commits since base.

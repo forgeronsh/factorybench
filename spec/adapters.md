@@ -16,7 +16,7 @@ An agent adapter is two things:
 2. **An optional usage extractor** (`agent.usage`): a pure function from the raw stdout bytes to
    usage, a claim, and events.
 
-### Mapping from the `Agent` trait (`crates/factorybench/src/agent/mod.rs`)
+### Mapping from the `Agent` trait (`crates/loopless/src/agent/mod.rs`)
 
 | `loopless bench` | loopless |
 | --- | --- |
@@ -73,7 +73,7 @@ Built-ins:
   it accepts a truncated last line; it never fails. If an external extractor exits non-zero or
   prints something invalid, the harness uses `none` and adds a warning `extractor_failed`.
 - **A4** An extractor is named `name/version`; the version changes when its output for the
-  same bytes changes. It is tested on recorded streams, as `crates/factorybench/tests/fixtures/
+  same bytes changes. It is tested on recorded streams, as `crates/loopless/tests/fixtures/
   claude/` does (those fixtures are written from the documentation, not recorded).
 - **A5** Events keep stdout order; `line` is the 0-based index of the line read.
 - **A6** `t` is set by the harness from the arrival time of line `line`, in seconds since the

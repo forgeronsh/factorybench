@@ -1,4 +1,4 @@
-//! factorybench runner: runs agent methods on the bench tasks, in parallel and resumable.
+//! loopless runner: runs agent methods on the bench tasks, in parallel and resumable.
 
 pub mod agent;
 pub mod cli;

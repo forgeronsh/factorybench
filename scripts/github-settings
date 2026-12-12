@@ -7,7 +7,7 @@
 # Needs a public repository, or GitHub Pro or Team for a private one. Safe to run again,
 # except the rulesets: it skips a ruleset that exists.
 set -eu
-R="repos/forgeronsh/factorybench"
+R="repos/forgeronsh/loopless"
 
 gh api -X PATCH "$R" --silent --input - <<'JSON'
 {"description":"A benchmark of agent methods on real TypeScript and Rust tasks.",

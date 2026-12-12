@@ -14,7 +14,7 @@ use crate::ui::UiKind;
 #[command(
     name = "loopless bench",
     version,
-    about = "Run factorybench: agent methods on real tasks, in parallel, resumable."
+    about = "Run the loopless bench: agent methods on real tasks, in parallel, resumable."
 )]
 pub struct Cli {
     #[command(subcommand)]

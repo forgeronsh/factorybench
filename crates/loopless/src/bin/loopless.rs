@@ -4,9 +4,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use factorybench::loopless::backend::Files;
-use factorybench::loopless::harness::{Mode, RunOpts, run};
-use factorybench::loopless::{hooks, item, schema, summary};
+use loopless::loopless::backend::Files;
+use loopless::loopless::harness::{Mode, RunOpts, run};
+use loopless::loopless::{hooks, item, schema, summary};
 use serde_json::{Value, json};
 
 #[derive(Parser)]
@@ -88,7 +88,7 @@ enum Cmd {
     ItemCheck { file: PathBuf },
     /// The benchmark: run methods on tasks, score them, report. Reads the same session reports.
     #[command(subcommand)]
-    Bench(Box<factorybench::cli::Command>),
+    Bench(Box<loopless::cli::Command>),
     /// Try it in seconds: four throwaway agents on a throwaway repo, no model, no login.
     Demo {
         #[arg(long)]
@@ -115,9 +115,9 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn bench(c: factorybench::cli::Command) -> anyhow::Result<ExitCode> {
-    use factorybench::cli::{self, Command};
-    use factorybench::exec;
+async fn bench(c: loopless::cli::Command) -> anyhow::Result<ExitCode> {
+    use loopless::cli::{self, Command};
+    use loopless::exec;
     let code = match c {
         Command::Plan(args) => cli::plan(&args).map(|()| ExitCode::SUCCESS),
         Command::Prompt(cmd) => cli::prompt(&cmd).map(|()| ExitCode::SUCCESS),
@@ -137,7 +137,7 @@ async fn real_main() -> anyhow::Result<ExitCode> {
     match Cli::parse().cmd {
         Cmd::Bench(c) => bench(*c).await,
         Cmd::Demo { dir } => {
-            factorybench::loopless::demo::demo(dir)?;
+            loopless::loopless::demo::demo(dir)?;
             Ok(ExitCode::SUCCESS)
         }
         Cmd::Validate { file } => {

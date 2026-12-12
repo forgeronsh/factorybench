@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="factorybench" width="100%" />
+  <img src="assets/banner.svg" alt="loopless" width="100%" />
 </p>
 
 <p align="center">
@@ -8,10 +8,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/forgeronsh/factorybench/actions/workflows/ci.yml"><img src="https://github.com/forgeronsh/factorybench/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/forgeronsh/factorybench/releases"><img src="https://img.shields.io/github/v/release/forgeronsh/factorybench?style=flat-square&labelColor=0a0a0a&color=2e2e2e&label=version" alt="Version" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/forgeronsh/factorybench?style=flat-square&labelColor=0a0a0a&color=2e2e2e" alt="License" /></a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/forgeronsh/factorybench"><img src="https://img.shields.io/ossf-scorecard/github.com/forgeronsh/factorybench?style=flat-square&labelColor=0a0a0a&color=2e2e2e&label=openssf+scorecard" alt="OpenSSF Scorecard" /></a>
+  <a href="https://github.com/forgeronsh/loopless/actions/workflows/ci.yml"><img src="https://github.com/forgeronsh/loopless/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/forgeronsh/loopless/releases"><img src="https://img.shields.io/github/v/release/forgeronsh/loopless?style=flat-square&labelColor=0a0a0a&color=2e2e2e&label=version" alt="Version" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/forgeronsh/loopless?style=flat-square&labelColor=0a0a0a&color=2e2e2e" alt="License" /></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/forgeronsh/loopless"><img src="https://img.shields.io/ossf-scorecard/github.com/forgeronsh/loopless?style=flat-square&labelColor=0a0a0a&color=2e2e2e&label=openssf+scorecard" alt="OpenSSF Scorecard" /></a>
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@ consumer of the same reports. Contracts: [`spec/`](spec/README.md). Design, tria
 proven: [`notes/loopless.md`](notes/loopless.md).
 
 ```sh
-cargo install --path crates/factorybench   # installs `loopless`
+cargo install --path crates/loopless   # installs `loopless`
 loopless demo                              # four throwaway agents, no model, no login
 loopless run item.json --check 'cargo test' -- <agent command>   # --json for the report
 loopless bench run -c evals/smoke.toml     # the benchmark, one cell, a few dollars at most
@@ -40,7 +40,7 @@ loopless bench baseline runs/smoke         # calibration constants (medians) of 
 
 ## About
 
-factorybench evaluates **agent methods** (the instructions given to an author, a coder, a reviewer), not models. It answers: is method B better than method A, on which objective, on which kind of task, and by how much beyond the noise. It does not rank models by itself, but the same tasks can be run with different models for a model-choice score.
+`loopless bench` evaluates **agent methods** (the instructions given to an author, a coder, a reviewer), not models. It answers: is method B better than method A, on which objective, on which kind of task, and by how much beyond the noise. It does not rank models by itself, but the same tasks can be run with different models for a model-choice score.
 
 Tasks are real fixes from open source repositories (TypeScript and Rust first, a little Python). The agent only sees a ticket and a fresh repository without upstream history; hidden tests, applied after the run, decide whether it succeeded.
 
@@ -83,7 +83,7 @@ loopless bench doctor                        # what a real run needs: claude, lo
 loopless bench validate                      # the method specs of methods/ and the files they read
 loopless bench plan -m raw -m v2 -t 'ts-0*' --runs 3                   # what a run would do, without running
 loopless bench run --agent mock -m raw -m old -m v2 -t 'ts-0*' --runs 2   # whole machinery, no model, no cost
-loopless bench run -c examples/factorybench.toml                       # a real run from a config file
+loopless bench run -c examples/loopless.toml                       # a real run from a config file
 loopless bench resume runs/first-comparison                            # after Ctrl-C, a crash or the budget
 loopless bench report runs/first-comparison                            # scores, report.md, report.json
 loopless bench report results/first-data/runs.jsonl                    # also reads the rows of report.py
@@ -93,7 +93,7 @@ Run it for real on a machine you do not mind losing: the agents run commands in 
 
 ### Config and flags
 
-A config file (see [examples/factorybench.toml](examples/factorybench.toml), every key commented) and flags describe a run; a flag wins over the file. The main knobs:
+A config file (see [examples/loopless.toml](examples/loopless.toml), every key commented) and flags describe a run; a flag wins over the file. The main knobs:
 
 | What | Config | Flag |
 | --- | --- | --- |
@@ -216,7 +216,7 @@ Without the CLI, Claude can run the bench with subagents (less objective, practi
 
 ### What is tested, and what is not
 
-Tested in CI: the method specs, the scores against `report.py`, the parsing and command construction of `claude -p` on fixtures, process timeout and group kill, the mock agent, the whole runner end to end on the mock (parallel cells, resume, Ctrl-C then resume without duplicates), the UI on a fake terminal. **Not tested**: the real `claude -p` (the fixtures in `crates/factorybench/tests/fixtures/claude/` were written from the documented schema, not recorded, replace them with recordings), the real harness with the hidden pack driven by `loopless bench`, the cloud agent.
+Tested in CI: the method specs, the scores against `report.py`, the parsing and command construction of `claude -p` on fixtures, process timeout and group kill, the mock agent, the whole runner end to end on the mock (parallel cells, resume, Ctrl-C then resume without duplicates), the UI on a fake terminal. **Not tested**: the real `claude -p` (the fixtures in `crates/loopless/tests/fixtures/claude/` were written from the documented schema, not recorded, replace them with recordings), the real harness with the hidden pack driven by `loopless bench`, the cloud agent.
 
 With more than one model, `loopless bench report` also prints the model-choice score of `modelscore.py` (per language, over every method; see `docs/model-score.md`). The port is checked against the python tool on `results/model-sample`.
 

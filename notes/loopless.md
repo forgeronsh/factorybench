@@ -1,6 +1,6 @@
-# loopless: the factory harness inside factorybench
+# loopless: the factory harness and its bench
 
-factorybench is now two things that share one contract: the **benchmark** (`loopless bench`, the tasks, the
+loopless is two things that share one contract: the **benchmark** (`loopless bench`, the tasks, the
 scores) and a **harness** (`loopless`) that runs any agent on one standard work item and writes a
 structured session report. `loopless bench` reads the same report. The contracts are in [`spec/`](../spec/README.md).
 
@@ -19,7 +19,7 @@ The repository is not renamed.
 | Piece | Where | State |
 | --- | --- | --- |
 | Contracts: report, item, run request, event, hook, cell, 9 + 5 named rules | `spec/` | 59 examples, checked by Python and by Rust |
-| `loopless run`, `validate`, `item-check`, `deliver` | `crates/factorybench/src/loopless/`, `src/bin/loopless.rs` | tested on shell agents and on 4 real Sonnet diffs |
+| `loopless run`, `validate`, `item-check`, `deliver` | `crates/loopless/src/loopless/`, `src/bin/loopless.rs` | tested on shell agents and on 4 real Sonnet diffs |
 | Workspace modes `full`, `shallow`, `worktree` | `harness.rs` | `full` tested; `shallow` and `worktree` compile, not exercised by a test |
 | Files backend and hooks (events, idempotence ledger) | `backend.rs`, `hooks.rs` | tested, including repeated delivery |
 | `loopless bench` writes a session report per stage, `loopless bench sessions` derives the cell numbers from them | `stage.rs`, `consume.rs`, `engine.rs` | tested on the mock agent: tokens, seconds, tool calls and cost equal the engine's |

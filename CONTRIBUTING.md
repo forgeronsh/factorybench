@@ -1,4 +1,4 @@
-# Contributing to factorybench
+# Contributing to loopless
 
 ## Setup
 

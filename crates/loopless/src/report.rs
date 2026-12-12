@@ -345,7 +345,7 @@ impl Report {
     pub fn markdown(&self, rows: &[RunRow]) -> String {
         let weights: Vec<String> = WEIGHTS.iter().map(|(k, w)| format!("{k} {w}")).collect();
         let mut s = format!(
-            "# factorybench report: {}\n\n{} runs, {} tasks, methods: {}, models: {}. Cost ${:.2}.\n\n## Score per method (0 to 10; weights {})\n\n{}\n",
+            "# loopless bench report: {}\n\n{} runs, {} tasks, methods: {}, models: {}. Cost ${:.2}.\n\n## Score per method (0 to 10; weights {})\n\n{}\n",
             self.name,
             self.runs,
             self.tasks,
@@ -519,7 +519,7 @@ mod tests {
                 && t.contains("method / model")
         );
         let md = r.markdown(&rs);
-        assert!(md.starts_with("# factorybench report: demo") && md.contains("## Raw numbers"));
+        assert!(md.starts_with("# loopless bench report: demo") && md.contains("## Raw numbers"));
         let j: serde_json::Value = serde_json::from_str(&r.json()).unwrap();
         assert_eq!(j["runs"], 12);
     }

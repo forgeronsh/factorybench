@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use factorybench::loopless::schema;
+use loopless::loopless::schema;
 use serde_json::Value;
 
 fn spec() -> PathBuf {

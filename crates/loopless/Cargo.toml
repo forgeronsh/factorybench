@@ -1,7 +1,7 @@
 [package]
-name = "factorybench"
+name = "loopless"
 version = "0.1.0"
-description = "Runs factorybench: agent methods on real tasks, in parallel, resumable, with a terminal UI."
+description = "Runs agents on standard items and measures agent methods on real tasks: the loopless harness and its bench."
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -9,7 +9,7 @@ publish.workspace = true
 default-run = "loopless"
 
 [lib]
-name = "factorybench"
+name = "loopless"
 path = "src/lib.rs"
 
 [[bin]]
