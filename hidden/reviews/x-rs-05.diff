@@ -1,0 +1,237 @@
+diff --git a/crates/searcher/src/searcher/core.rs b/crates/searcher/src/searcher/core.rs
+index e0693c0..1b7f4e6 100644
+--- a/crates/searcher/src/searcher/core.rs
++++ b/crates/searcher/src/searcher/core.rs
+@@ -138,20 +138,6 @@ impl<'s, M: Matcher, S: Sink> Core<'s, M, S> {
+         }
+     }
+ 
+-    fn shortest_match(
+-        &mut self,
+-        slice: &[u8],
+-    ) -> Result<Option<usize>, S::Error> {
+-        if self.has_exceeded_match_limit() {
+-            return Ok(None);
+-        }
+-        match self.matcher.shortest_match(slice) {
+-            Err(err) => return Err(S::Error::error_message(err)),
+-            Ok(None) => return Ok(None),
+-            Ok(Some(m)) => Ok(Some(m)),
+-        }
+-    }
+-
+     pub(crate) fn begin(&mut self) -> Result<bool, S::Error> {
+         self.sink.begin(&self.searcher)
+     }
+@@ -337,26 +323,16 @@ impl<'s, M: Matcher, S: Sink> Core<'s, M, S> {
+             range.end(),
+         );
+         while let Some(line) = stepper.next_match(buf) {
+-            if self.has_exceeded_match_limit()
+-                && !self.config.passthru
+-                && self.after_context_left == 0
+-            {
++            let exhausted = self.has_exceeded_match_limit()
++                && self.after_context_left == 0;
++            if exhausted && !self.config.passthru {
+                 return Ok(false);
+             }
+-            let matched = {
+-                // Stripping the line terminator is necessary to prevent some
+-                // classes of regexes from matching the empty position *after*
+-                // the end of the line. For example, `(?m)^$` will match at
+-                // position (2, 2) in the string `a\n`.
+-                let slice = lines::without_terminator(
+-                    &buf[line],
+-                    self.config.line_term,
+-                );
+-                self.shortest_match(slice)?.is_some()
+-            };
++            let matched = !exhausted && self.is_match(&buf[line])?;
+             self.set_pos(line.end());
+ 
+-            let success = matched != self.config.invert_match;
++            let success = !self.has_exceeded_match_limit()
++                && matched != self.config.invert_match;
+             if success {
+                 self.has_matched = true;
+                 self.increment_count();
+@@ -395,7 +371,12 @@ impl<'s, M: Matcher, S: Sink> Core<'s, M, S> {
+             }
+             if self.config.invert_match {
+                 if !self.match_by_line_fast_invert(buf)? {
+-                    break;
++                    // `match_by_line_fast_invert` returns `false` only
++                    // when a sink returned `false`. Stop entirely
++                    // instead of going on to the trailing
++                    // `after_context_by_line` below, which would call
++                    // the sink again for the same lines.
++                    return Ok(Stop);
+                 }
+             } else if let Some(line) = self.find_by_line_fast(buf)? {
+                 self.has_matched = true;
+@@ -461,13 +442,19 @@ impl<'s, M: Matcher, S: Sink> Core<'s, M, S> {
+             invert_match.end(),
+         );
+         while let Some(line) = stepper.next_match(buf) {
++            if self.has_exceeded_match_limit() {
++                // The match limit was already reached, e.g. at the end
++                // of the previous buffer with after-context still owed.
++                // Don't sink more lines as matches; return `true` so
++                // that the caller falls through to the trailing
++                // `after_context_by_line`, which decides match or
++                // context with the real matcher.
++                return Ok(true);
++            }
+             self.increment_count();
+             if !self.sink_matched(buf, &line)? {
+                 return Ok(false);
+             }
+-            if self.has_exceeded_match_limit() {
+-                return Ok(false);
+-            }
+         }
+         Ok(true)
+     }
+diff --git a/crates/searcher/src/searcher/glue.rs b/crates/searcher/src/searcher/glue.rs
+index defb9c4..a8dc82a 100644
+--- a/crates/searcher/src/searcher/glue.rs
++++ b/crates/searcher/src/searcher/glue.rs
+@@ -1520,6 +1520,111 @@ and exhibited clearly, with a label attached.\
+             .unwrap();
+     }
+ 
++    // See: https://github.com/BurntSushi/ripgrep/issues/3593
++    //
++    // With `-v -m 2 -A 1`, only the first two non-matching lines are
++    // matches; the next line that matches the pattern is after-context,
++    // and the rest of the input must not be printed. This is tested on
++    // both the slow path (no line terminator on the matcher, so `\Afoo`
++    // forces line-by-line search) and the fast path (line terminator
++    // set). The two paths stop at different positions, so their byte
++    // counts differ: the slow path stops at the first line past the
++    // context, while the fast path consumes the whole buffer.
++    #[test]
++    fn regression_3593_invert_max_count_after_context() {
++        let haystack = b"a\nb\nfoo\nc\nfoo\nd\n";
++        let mut searcher = SearcherBuilder::new()
++            .line_number(true)
++            .invert_match(true)
++            .max_matches(Some(2))
++            .after_context(1)
++            .build();
++
++        // Slow path.
++        let matcher = RegexMatcher::new(r"\Afoo");
++        let mut sink = KitchenSink::new();
++        searcher.search_slice(&matcher, haystack, &mut sink).unwrap();
++        let got = String::from_utf8(sink.as_bytes().to_vec()).unwrap();
++        assert_eq!(got, "1:0:a\n2:2:b\n3-4-foo\n\nbyte count:8\n");
++
++        // Fast path.
++        let mut matcher = RegexMatcher::new(r"\Afoo");
++        matcher.set_line_term(Some(grep_matcher::LineTerminator::byte(b'\n')));
++        let mut sink = KitchenSink::new();
++        searcher.search_slice(&matcher, haystack, &mut sink).unwrap();
++        let got = String::from_utf8(sink.as_bytes().to_vec()).unwrap();
++        assert_eq!(got, "1:0:a\n2:2:b\n3-4-foo\n\nbyte count:16\n");
++    }
++
++    // See: https://github.com/BurntSushi/ripgrep/issues/3593
++    //
++    // The second trigger in that issue needs the match limit to fall at
++    // the end of one read buffer with after-context still owed. This
++    // simulates a pipe delivering the input in two reads.
++    #[test]
++    fn regression_3593_invert_max_count_after_context_chunks() {
++        use std::io;
++
++        /// A reader that yields its input in fixed chunks, simulating a
++        /// pipe that delivers data in multiple reads. It keeps the
++        /// remainder of a chunk for the next `read` call when the caller's
++        /// buffer is smaller than the chunk, as a correct `Read`
++        /// implementation must.
++        struct ChunkReader {
++            chunks: Vec<&'static [u8]>,
++            index: usize,
++            pos: usize,
++        }
++
++        impl io::Read for ChunkReader {
++            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
++                if self.index >= self.chunks.len() {
++                    return Ok(0);
++                }
++                let chunk = self.chunks[self.index];
++                let remaining = &chunk[self.pos..];
++                let n = std::cmp::min(buf.len(), remaining.len());
++                buf[..n].copy_from_slice(&remaining[..n]);
++                self.pos += n;
++                if self.pos >= chunk.len() {
++                    self.index += 1;
++                    self.pos = 0;
++                }
++                Ok(n)
++            }
++        }
++
++        let matcher = RegexMatcher::new("NEEDLE");
++        let mut sink = KitchenSink::new();
++        let mut searcher = SearcherBuilder::new()
++            .line_number(true)
++            .invert_match(true)
++            .max_matches(Some(1))
++            .after_context(1)
++            .build();
++        let reader = ChunkReader {
++            chunks: vec![b"a\n", b"NEEDLE\nb\nc\nd\n"],
++            index: 0,
++            pos: 0,
++        };
++        searcher.search_reader(&matcher, reader, &mut sink).unwrap();
++        let got = String::from_utf8(sink.as_bytes().to_vec()).unwrap();
++        assert_eq!(got, "1:0:a\n2-2-NEEDLE\n\nbyte count:9\n");
++
++        // Same input on the fast path (line terminator set on the matcher).
++        let mut matcher = RegexMatcher::new("NEEDLE");
++        matcher.set_line_term(Some(grep_matcher::LineTerminator::byte(b'\n')));
++        let mut sink = KitchenSink::new();
++        let reader = ChunkReader {
++            chunks: vec![b"a\n", b"NEEDLE\nb\nc\nd\n"],
++            index: 0,
++            pos: 0,
++        };
++        searcher.search_reader(&matcher, reader, &mut sink).unwrap();
++        let got = String::from_utf8(sink.as_bytes().to_vec()).unwrap();
++        assert!(got.starts_with("1:0:a\n2-2-NEEDLE\n\n"), "{}", got);
++    }
++
+     // See: https://github.com/BurntSushi/ripgrep/issues/2260
+     #[test]
+     fn regression_2260() {
+diff --git a/tests/regression.rs b/tests/regression.rs
+index dcca01f..6dc2f78 100644
+--- a/tests/regression.rs
++++ b/tests/regression.rs
+@@ -1742,3 +1742,21 @@ rgtest!(r3275_git_global_config_env, |dir: Dir, mut cmd: TestCommand| {
+     cmd.env("GIT_CONFIG_GLOBAL", config_path);
+     eqnice!("foo/foo1\n", cmd.arg("--files").arg("foo").stdout());
+ });
++
++// See: https://github.com/BurntSushi/ripgrep/issues/3593
++rgtest!(r3593, |dir: Dir, mut cmd: TestCommand| {
++    dir.create("h.log", "a\nb\nfoo\nc\nfoo\nd\n");
++
++    eqnice!(
++        "1:a\n2:b\n3-foo\n",
++        cmd.arg("-n")
++            .arg("-v")
++            .arg("-m")
++            .arg("2")
++            .arg("-A")
++            .arg("1")
++            .arg(r"\Afoo")
++            .arg("h.log")
++            .stdout()
++    );
++});
