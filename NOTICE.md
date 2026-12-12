@@ -16,3 +16,9 @@ Each task points to a public repository at a pinned commit and describes a real 
 | `ts-03-remeda-lazy-fractional-counts` | <https://github.com/remeda/remeda.git> | MIT | `f82742ba8ca0` | github remeda/remeda PR #1469 (merged 2026-10-25, commit 486032b): <https://github.com/remeda/remeda/pull/1469> ; not in SWE-bench-like sets |
 | `ts-04-vue-sync-watch-order` | <https://github.com/vuejs/core.git> | MIT | `3653bc0f45d6` | SWE-bench/SWE-bench_Multilingual vuejs__core-11589 (https://huggingface.co/datasets/SWE-bench/SWE-bench_Multilingual); PR <https://github.com/vuejs/core/pull/11589> (merged 2024-08), issue <https://github.com/vuejs/core/issues/11577> |
 | `ts-05-ufo-base-segment-boundary` | <https://github.com/unjs/ufo.git> | MIT | `5fb179d51384` | github unjs/ufo PR #313 (merged 2026-01-14, commit eb29945), from nuxt/nuxt issue #33924: <https://github.com/unjs/ufo/pull/313> <https://github.com/nuxt/nuxt/issues/33924> ; not in SWE-bench-like sets |
+
+## Code adapted from another repository
+
+The sidebar shell, the themes, the icon sets and the forge animation of the local UI
+(`crates/loopless/src/view/{theme,icons,forge,draw}.rs`) are adapted from the `minifactory view` of
+<https://github.com/forgeronsh/minifactory> (Apache-2.0, same organisation). Each file says so at the top.

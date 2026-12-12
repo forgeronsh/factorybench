@@ -18,4 +18,5 @@ pub mod spec;
 pub mod store;
 pub mod text;
 pub mod ui;
+pub mod view;
 pub mod workspace;

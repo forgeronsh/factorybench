@@ -18,6 +18,7 @@
   <a href="NOTICE.md">Task attributions</a> ·
   <a href="docs/pilot.md">Pilot playbook</a> ·
   <a href="docs/plugins.md">Plugins</a> ·
+  <a href="docs/ui.md">Local UI</a> ·
   <a href="spec/README.md">Specs</a> ·
   <a href="docs/bench.md">Bench</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
@@ -85,6 +86,12 @@ loopless runs                                   # all runs
 ```
 
 `sh examples/pilot/setup.sh` makes a ready home with a small bug, a coder and a reviewer.
+
+## Watch it
+
+`loopless ui` opens a read-only view of the runs, items and a few indicators of this machine in
+the terminal ([docs/ui.md](docs/ui.md)). `sh examples/ui/sample.sh` makes a home of made-up runs to
+look at first.
 
 ## Events, hooks and plugins
 
