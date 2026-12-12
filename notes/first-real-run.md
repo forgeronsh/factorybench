@@ -14,22 +14,22 @@ Goal: validate the real adapter with the smallest spend, before any grid.
 
 ## Step 1: one cell (a few dollars at most)
 
-    fb run --name smoke --tasks 'ts-01' --methods methods/raw.toml -m sonnet -r 1 \
+    fb run --name smoke -t ts-01 -m methods/raw.toml -M sonnet -r 1 \
        --budget-usd 5 --ui plain
 
-(`-t` selects tasks, `-M` methods: `fb run --help`.) Check `runs/smoke/cells/*/` : the
+(`-t` task, `-m` method, `-M` model: `fb run --help`.) Check `runs/smoke/cells/*/` : the
 `result.json`, the session log, the tokens and cost against what `claude` reports.
 
 ## Step 2: the minimal comparison
 
-    fb run --name first -t 'ts-0*' --max-tasks 2 -M methods/raw.toml -M methods/v2.toml \
-       -m sonnet -r 1 --budget-usd 25
+    fb run --name first -t 'ts-0*' --max-tasks 2 -m methods/raw.toml -m methods/v2.toml \
+       -M sonnet -r 1 --budget-usd 25
 
 2 tasks x 2 methods x 1 run = 4 cells. Interrupt with Ctrl-C, continue with `fb resume runs/first`.
 
 ## Step 3: a measured result
 
-`-r 3`, all tasks, `-M methods/old.toml` added; raise `--budget-usd` on purpose.
+`-r 3`, all tasks, `-m methods/old.toml` added; raise `--budget-usd` on purpose.
 
 ## What this run validates
 
