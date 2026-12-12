@@ -308,6 +308,13 @@ impl Report {
             self.cost_usd,
             self.method_table().terminal()
         );
+        if self.runs < 3 {
+            let _ = writeln!(
+                s,
+                "n = {}: too few runs to compare methods, read the raw columns (tokens, time, cost) only.",
+                self.runs
+            );
+        }
         if self.models.len() > 1 {
             let _ = write!(
                 s,
