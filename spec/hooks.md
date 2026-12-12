@@ -19,6 +19,18 @@ This replaces "the agent changes statuses and writes messages", which costs inst
 The harness never parses the message (A-rule: no natural language). A message that says "I am
 stuck" does nothing.
 
+## The final message: no template, one line of method
+
+A template for the message was considered (V2 had one per event). It is not imposed: the
+harness posts what the agent wrote, and the only recommended method text is one sentence that
+bounds its length, because agents talk too much (measured in `notes/loopless.md`):
+
+> Finish with at most 3 short lines: what you changed, how you checked it.
+
+A template would cost instruction tokens on every run and cut the flexibility of a blocked or
+unproven message, for a gain the trial did not show. A tracker that needs more structure can
+add it with an `exec:` hook.
+
 ## Events
 
 | kind | emitted when | attention |

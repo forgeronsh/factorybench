@@ -84,7 +84,7 @@ pub fn build(cfg: Config, mode: Mode) -> Result<Prepared> {
     let old = store.load_manifest()?;
     match (&old, mode) {
         (Some(_), Mode::Fresh) => bail!(
-            "{} already holds a run: continue it with `fb resume {0}` or pick another --out",
+            "{} already holds a run: continue it with `loopless bench resume {0}` or pick another --out",
             cfg.out.display()
         ),
         (Some(m), Mode::Resume) => {

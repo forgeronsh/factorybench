@@ -8,6 +8,12 @@ use std::time::{Duration, Instant};
 
 use assert_cmd::Command;
 
+fn bench() -> Command {
+    let mut c = Command::cargo_bin("loopless").unwrap();
+    c.arg("bench");
+    c
+}
+
 fn setup(dir: &Path, tasks: usize) {
     for i in 1..=tasks {
         let t = dir.join(format!("tasks/t-{i:02}"));
@@ -74,7 +80,7 @@ fn count(p: &Path, what: &str) -> usize {
 fn runs_every_cell_and_writes_the_reports() {
     let d = tempfile::tempdir().unwrap();
     setup(d.path(), 4);
-    let mut c = Command::cargo_bin("fb").unwrap();
+    let mut c = bench();
     c.current_dir(d.path());
     common(&mut c, "1e9");
     let out = c.args(["--runs", "2", "-j", "4"]).output().unwrap();
@@ -110,7 +116,7 @@ fn runs_every_cell_and_writes_the_reports() {
 fn a_second_run_in_the_same_directory_is_refused_and_resume_skips_what_is_done() {
     let d = tempfile::tempdir().unwrap();
     setup(d.path(), 3);
-    let mut c = Command::cargo_bin("fb").unwrap();
+    let mut c = bench();
     c.current_dir(d.path());
     common(&mut c, "1e9");
     c.args(["--runs", "1", "-j", "3"]).assert().success();
@@ -118,12 +124,12 @@ fn a_second_run_in_the_same_directory_is_refused_and_resume_skips_what_is_done()
     let started = count(&events, "\"cell_started\"");
     assert_eq!(started, 6);
 
-    let mut again = Command::cargo_bin("fb").unwrap();
+    let mut again = bench();
     again.current_dir(d.path());
     common(&mut again, "1e9");
     again.args(["--runs", "1"]).assert().code(2);
 
-    let mut r = Command::cargo_bin("fb").unwrap();
+    let mut r = bench();
     r.current_dir(d.path())
         .args(["resume", "out", "--ui", "plain"]);
     let o = r.assert().success().get_output().stdout.clone();
@@ -137,8 +143,9 @@ fn ctrl_c_stops_cleanly_and_resume_finishes_without_duplicates() {
     let d = tempfile::tempdir().unwrap();
     setup(d.path(), 4);
     // 8 cells, 2 at once, about 1.5 s of mock session each at this speed.
-    let bin = assert_cmd::cargo::cargo_bin("fb");
+    let bin = assert_cmd::cargo::cargo_bin("loopless");
     let child = Std::new(&bin)
+        .arg("bench")
         .current_dir(d.path())
         .args([
             "run",
@@ -188,14 +195,14 @@ fn ctrl_c_stops_cleanly_and_resume_finishes_without_duplicates() {
         "{text}\n{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert!(text.contains("fb resume"), "{text}");
+    assert!(text.contains("loopless bench resume"), "{text}");
     let done = std::fs::read_dir(d.path().join("out/cells"))
         .unwrap()
         .filter(|e| e.as_ref().unwrap().path().join("result.json").exists())
         .count();
     assert!(done < 8, "{done} cells finished: the cancel came too late");
 
-    let mut r = Command::cargo_bin("fb").unwrap();
+    let mut r = bench();
     r.current_dir(d.path())
         .args(["resume", "out", "--ui", "plain"]);
     r.assert().success();

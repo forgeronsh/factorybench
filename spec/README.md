@@ -1,6 +1,6 @@
 # loopless contracts
 
-The contracts of the factory harness (working name loopless) and of the bench `fb` that consumes
+The contracts of the factory harness (working name loopless) and of the bench `loopless bench` that consumes
 its reports. The session report is the real standard; everything else feeds it or reads it.
 
 ## Index

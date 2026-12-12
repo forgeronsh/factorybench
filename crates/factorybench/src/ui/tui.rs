@@ -344,7 +344,7 @@ fn draw_header(f: &mut Frame, app: &App, area: Rect) {
         " RUNNING "
     };
     let title = Line::from(vec![
-        Span::styled(" fb ", Style::new().bold().reversed()),
+        Span::styled(" loopless ", Style::new().bold().reversed()),
         Span::raw(format!(" {} · {} agent · {}", v.name, v.agent, v.out)),
         Span::styled(
             state,
@@ -698,7 +698,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
                 again to leave at once. After the run: quit.
  ?              this help
 
- A cancelled run continues with `fb resume <out>`.
+ A cancelled run continues with `loopless bench resume <out>`.
  Press any key to close.";
     f.render_widget(Clear, r);
     f.render_widget(
@@ -859,7 +859,7 @@ mod tests {
     fn draws_the_cells_tab() {
         let s = snapshot(&view(), 120, 30, Tab::Cells);
         for want in [
-            "fb",
+            "loopless",
             "demo",
             "mock agent",
             "RUNNING",
@@ -898,7 +898,7 @@ mod tests {
     #[test]
     fn fits_a_small_terminal() {
         let s = snapshot(&view(), 60, 14, Tab::Cells);
-        assert!(s.contains("fb"));
+        assert!(s.contains("loopless"));
     }
 
     #[test]

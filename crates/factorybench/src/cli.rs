@@ -12,7 +12,7 @@ use crate::ui::UiKind;
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "fb",
+    name = "loopless bench",
     version,
     about = "Run factorybench: agent methods on real tasks, in parallel, resumable."
 )]
@@ -37,6 +37,14 @@ pub enum Command {
         /// Role name of the reviewer sessions.
         #[arg(long, default_value = "reviewer")]
         reviewer: String,
+    },
+    /// Calibration constants of a run: per method and model, the medians of speed, tokens and
+    /// cost, and the pass rate. Written to baseline.json; rerun on a new model to compare.
+    Baseline {
+        run_dir: PathBuf,
+        /// Print JSON instead of the table.
+        #[arg(long)]
+        json: bool,
     },
     /// List the tasks of the bench.
     Tasks {
@@ -185,7 +193,7 @@ pub struct RunArgs {
     /// Private pack of hidden tests.
     #[arg(long)]
     pub hidden: Option<PathBuf>,
-    /// `fb doctor` only: send one tiny real request to `claude -p` (a fraction of a cent) to
+    /// `loopless bench doctor` only: send one tiny real request to `claude -p` (a fraction of a cent) to
     /// prove the login works.
     #[arg(long)]
     pub probe: bool,

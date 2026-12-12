@@ -21,16 +21,21 @@
   <a href="SECURITY.md">Security</a>
 </p>
 
-## The harness: `loopless`
+## One tool: `loopless`
 
-The same repository holds a small harness, `loopless`, that runs any agent command on one standard
-work item, watches from outside (clock, repository, a closing check) and writes a structured
-session report. The agent is never asked to report or to update a tracker; a backend subscribes to
-events with hooks. `fb` reads the same report. Contracts, schemas and examples: [`spec/`](spec/README.md).
-Design, trial and what is not proven: [`notes/loopless.md`](notes/loopless.md).
+`loopless` runs any agent command on one standard work item, watches from outside (clock,
+repository, a closing check) and writes a structured session report. The agent is never asked to
+report or to update a tracker: a backend subscribes to events with hooks, and the agent's final
+message is posted as the activity. `loopless bench` is the benchmark of this repository, a
+consumer of the same reports. Contracts: [`spec/`](spec/README.md). Design, trials and what is not
+proven: [`notes/loopless.md`](notes/loopless.md).
 
 ```sh
-cargo run --bin loopless -- run item.json --repo . --check 'cargo test' -- <agent command>
+cargo install --path crates/factorybench   # installs `loopless`
+loopless demo                              # four throwaway agents, no model, no login
+loopless run item.json --check 'cargo test' -- <agent command>   # --json for the report
+loopless bench run -c evals/smoke.toml     # the benchmark, one cell, a few dollars at most
+loopless bench baseline runs/smoke         # calibration constants (medians) of a run
 ```
 
 ## About
@@ -68,20 +73,20 @@ Prerequisites: git, Python 3 (standard library only), and per task: node 22 with
 
 Rules of a measured run: score runs one at a time (parallel Rust scoring produced a flaky failure; `bench score` retries a failure once and records it); at least 3 runs per task and method; run the same tasks for every method; never tune a method on the tasks you report, keep some aside as a holdout.
 
-## The runner: `fb`
+## The bench: `loopless bench`
 
-`fb` is the autonomous form of the bench, a Rust command line tool. It runs the cells (task x method x model x run) in parallel, drives the agents, scores each cell with the harness, writes the same `runs.jsonl` rows as `report.py`, and can be stopped and resumed. The design and what it takes from other runners are in [notes/runner.md](notes/runner.md).
+`loopless bench` is the autonomous form of the bench, a Rust command line tool. It runs the cells (task x method x model x run) in parallel, drives the agents, scores each cell with the harness, writes the same `runs.jsonl` rows as `report.py`, and can be stopped and resumed. The design and what it takes from other runners are in [notes/runner.md](notes/runner.md).
 
 ```sh
-cargo build --release            # target/release/fb (Rust 1.93, see rust-toolchain.toml)
-fb doctor                        # what a real run needs: claude, login, harness, hidden pack
-fb validate                      # the method specs of methods/ and the files they read
-fb plan -m raw -m v2 -t 'ts-0*' --runs 3                   # what a run would do, without running
-fb run --agent mock -m raw -m old -m v2 -t 'ts-0*' --runs 2   # whole machinery, no model, no cost
-fb run -c examples/factorybench.toml                       # a real run from a config file
-fb resume runs/first-comparison                            # after Ctrl-C, a crash or the budget
-fb report runs/first-comparison                            # scores, report.md, report.json
-fb report results/first-data/runs.jsonl                    # also reads the rows of report.py
+cargo build --release            # target/release/loopless (Rust 1.93, see rust-toolchain.toml)
+loopless bench doctor                        # what a real run needs: claude, login, harness, hidden pack
+loopless bench validate                      # the method specs of methods/ and the files they read
+loopless bench plan -m raw -m v2 -t 'ts-0*' --runs 3                   # what a run would do, without running
+loopless bench run --agent mock -m raw -m old -m v2 -t 'ts-0*' --runs 2   # whole machinery, no model, no cost
+loopless bench run -c examples/factorybench.toml                       # a real run from a config file
+loopless bench resume runs/first-comparison                            # after Ctrl-C, a crash or the budget
+loopless bench report runs/first-comparison                            # scores, report.md, report.json
+loopless bench report results/first-data/runs.jsonl                    # also reads the rows of report.py
 ```
 
 Run it for real on a machine you do not mind losing: the agents run commands in the repositories, and the task setups run `npm ci`, cargo builds and the like. You need Claude Code (`claude` on the PATH, logged in with `claude auth login`, or `ANTHROPIC_API_KEY`), the private hidden pack (`--hidden` or `FACTORYBENCH_HIDDEN`), and the toolchains of the tasks you pick (see Use above). `--agent claude` is the default; `--agent mock` needs none of this.
@@ -102,7 +107,7 @@ A config file (see [examples/factorybench.toml](examples/factorybench.toml), eve
 | the agent | `agent` | `--agent claude\|mock\|cloud` |
 | output | `out`, `work` | `-o`, `--work` |
 
-Screens: `--ui tui` (default on a terminal), `plain` (log lines for CI, `-v` adds the session lines), `json` (one event per line), `quiet`. Exit code 0 when every cell has a verdict, 1 when some cells ended in an infrastructure error, 130 when cancelled, 3 when the budget stopped it, 2 on a usage error. Ctrl-C (or `q`) stops the sessions and their process groups, keeps every finished result, and prints the `fb resume` command; a second Ctrl-C quits at once.
+Screens: `--ui tui` (default on a terminal), `plain` (log lines for CI, `-v` adds the session lines), `json` (one event per line), `quiet`. Exit code 0 when every cell has a verdict, 1 when some cells ended in an infrastructure error, 130 when cancelled, 3 when the budget stopped it, 2 on a usage error. Ctrl-C (or `q`) stops the sessions and their process groups, keeps every finished result, and prints the `loopless bench resume` command; a second Ctrl-C quits at once.
 
 ```text
 runs/<name>/run.json            manifest: the config, a digest of each method, the cells
@@ -113,18 +118,18 @@ runs/<name>/events.jsonl        every event, with a timestamp
 runs/<name>/report.md, report.json
 ```
 
-`fb resume` refuses to continue if a method spec or its instruction files changed since the run began (they would no longer be comparable); `--force` overrides it.
+`loopless bench resume` refuses to continue if a method spec or its instruction files changed since the run began (they would no longer be comparable); `--force` overrides it.
 
 ### Methods
 
-A method is a TOML file in [methods/](methods/): the roles (author, coder, reviewer, fixer), their instruction files, a model per role, budgets, tools and the review policy. `fb validate` checks it, `fb prompt <method> <task> <role> --run-dir <dir>` prints what an agent would get, and the skill `fb-method` documents the format. Three specs ship: `raw` (the baseline: the raw ticket), `old` (the current Nanofactory method) and `v2` (the proposal of forgeronsh/nanofactory PR 73; set `V2_DIR` to `proposals/v2/plugin` of that branch, and `NANOFACTORY_DIR` for `old`). The same specs drive the subagent form.
+A method is a TOML file in [methods/](methods/): the roles (author, coder, reviewer, fixer), their instruction files, a model per role, budgets, tools and the review policy. `loopless bench validate` checks it, `loopless bench prompt <method> <task> <role> --run-dir <dir>` prints what an agent would get, and the skill `fb-method` documents the format. Three specs ship: `raw` (the baseline: the raw ticket), `old` (the current Nanofactory method) and `v2` (the proposal of forgeronsh/nanofactory PR 73; set `V2_DIR` to `proposals/v2/plugin` of that branch, and `NANOFACTORY_DIR` for `old`). The same specs drive the subagent form.
 
 ### The screen
 
-The frames below are produced by `fb run --agent mock --ui snapshot` (a mock run: no model, the numbers mean nothing).
+The frames below are produced by `loopless bench run --agent mock --ui snapshot` (a mock run: no model, the numbers mean nothing).
 
 ```text
-┌ fb  run · mock agent · /tmp/fbs/out RUNNING ───────────────────────────────────────────────────────────────────────────────────┐
+┌ loopless  run · mock agent · /tmp/fbs/out RUNNING ───────────────────────────────────────────────────────────────────────────────────┐
 │███████████████████████████████████████████████████████████15/30  50%                                                           │
 │ ● 5 running  ✓ 11 pass  ✗ 4 fail  ! 0 error  · 10 queued                                                                       │
 │ elapsed 4s  ETA 5s  tokens 1.7M  cost $24.99  parallel 4                                                                       │
@@ -163,7 +168,7 @@ The frames below are produced by `fb run --agent mock --ui snapshot` (a mock run
 The second tab shows the live 0 to 10 scores of the cells finished so far:
 
 ```text
-┌ fb  run · mock agent · /tmp/fbs/out FINISHED ──────────────────────────────────────────────────────────────────────────────────┐
+┌ loopless  run · mock agent · /tmp/fbs/out FINISHED ──────────────────────────────────────────────────────────────────────────────────┐
 │██████████████████████████████████████████████████████████30/30  100% ██████████████████████████████████████████████████████████│
 │ ● 0 running  ✓ 25 pass  ✗ 5 fail  ! 0 error  · 0 queued                                                                        │
 │ elapsed 10s  ETA done  tokens 3.2M  cost $49.55  parallel 4                                                                    │
@@ -203,7 +208,7 @@ Keys: `j k` move, `f` filter (running, fail+error, done, queued), `s` sort, `tab
 
 ### Subagent form
 
-Without the CLI, Claude can run the bench with subagents (less objective, practical): the skills `fb-subagents` (run) and `fb-method` (write a method) are in `.claude/skills/`. They use the same method specs and `fb prompt`, score with `bench` and `report.py record`, and read the results with `fb report`.
+Without the CLI, Claude can run the bench with subagents (less objective, practical): the skills `fb-subagents` (run) and `fb-method` (write a method) are in `.claude/skills/`. They use the same method specs and `loopless bench prompt`, score with `bench` and `report.py record`, and read the results with `loopless bench report`.
 
 ### Cloud sessions and other agents
 
@@ -211,9 +216,9 @@ Without the CLI, Claude can run the bench with subagents (less objective, practi
 
 ### What is tested, and what is not
 
-Tested in CI: the method specs, the scores against `report.py`, the parsing and command construction of `claude -p` on fixtures, process timeout and group kill, the mock agent, the whole runner end to end on the mock (parallel cells, resume, Ctrl-C then resume without duplicates), the UI on a fake terminal. **Not tested**: the real `claude -p` (the fixtures in `crates/factorybench/tests/fixtures/claude/` were written from the documented schema, not recorded, replace them with recordings), the real harness with the hidden pack driven by `fb`, the cloud agent.
+Tested in CI: the method specs, the scores against `report.py`, the parsing and command construction of `claude -p` on fixtures, process timeout and group kill, the mock agent, the whole runner end to end on the mock (parallel cells, resume, Ctrl-C then resume without duplicates), the UI on a fake terminal. **Not tested**: the real `claude -p` (the fixtures in `crates/factorybench/tests/fixtures/claude/` were written from the documented schema, not recorded, replace them with recordings), the real harness with the hidden pack driven by `loopless bench`, the cloud agent.
 
-With more than one model, `fb report` also prints the model-choice score of `modelscore.py` (per language, over every method; see `docs/model-score.md`). The port is checked against the python tool on `results/model-sample`.
+With more than one model, `loopless bench report` also prints the model-choice score of `modelscore.py` (per language, over every method; see `docs/model-score.md`). The port is checked against the python tool on `results/model-sample`.
 
 ## Objectives and scale
 

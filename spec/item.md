@@ -106,7 +106,7 @@ are not rendered. The rendering adds headings only: no instruction, no role, no 
 `tasks/<id>/task.json` plus `ticket.md` give one item: `id`, the `ticket.md` title,
 its Description as `intention`, its Acceptance criteria as `acceptance` (no proofs today),
 `repo` and `base_commit` as `repo`, `visible_check` as `check`, `labels`. `hidden_cmd` and the
-hidden pack never enter the item (I2): `fb` puts them in the run request.
+hidden pack never enter the item (I2): `loopless bench` puts them in the run request.
 
 ## Not proven
 

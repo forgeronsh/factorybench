@@ -1,8 +1,8 @@
 # loopless: the factory harness inside factorybench
 
-factorybench is now two things that share one contract: the **benchmark** (`fb`, the tasks, the
+factorybench is now two things that share one contract: the **benchmark** (`loopless bench`, the tasks, the
 scores) and a **harness** (`loopless`) that runs any agent on one standard work item and writes a
-structured session report. `fb` reads the same report. The contracts are in [`spec/`](../spec/README.md).
+structured session report. `loopless bench` reads the same report. The contracts are in [`spec/`](../spec/README.md).
 
 ## Name
 
@@ -22,7 +22,7 @@ The repository is not renamed.
 | `loopless run`, `validate`, `item-check`, `deliver` | `crates/factorybench/src/loopless/`, `src/bin/loopless.rs` | tested on shell agents and on 4 real Sonnet diffs |
 | Workspace modes `full`, `shallow`, `worktree` | `harness.rs` | `full` tested; `shallow` and `worktree` compile, not exercised by a test |
 | Files backend and hooks (events, idempotence ledger) | `backend.rs`, `hooks.rs` | tested, including repeated delivery |
-| `fb` writes a session report per stage, `fb sessions` derives the cell numbers from them | `stage.rs`, `consume.rs`, `engine.rs` | tested on the mock agent: tokens, seconds, tool calls and cost equal the engine's |
+| `loopless bench` writes a session report per stage, `loopless bench sessions` derives the cell numbers from them | `stage.rs`, `consume.rs`, `engine.rs` | tested on the mock agent: tokens, seconds, tool calls and cost equal the engine's |
 
 ## Events and hooks (the agent knows no status)
 
@@ -51,6 +51,31 @@ claim review while the check fails (`flags.claimed_done_check_failed`), and the 
 has to explain statuses. The harness reproduced the states the A agents wrote (`active`, then
 `review`) from the same final messages. Data: `/mnt/project-files/loopless/trial/` of the project.
 
+## Trial: concise final message, caveman style
+
+The skill is [caveman](https://github.com/JuliusBrussee/caveman) by Julius Brussee: the model talks
+in terse fragments. Its README claims about 65 percent fewer output tokens (range 22 to 87),
+self-reported, on output only (not input, context or thinking); community reproductions land
+around 30 to 50 percent, and a critique found a one-line "be brief" captured most of the gain
+([summary](https://dev.to/andrew-ooo/caveman-review-the-claude-code-skill-that-cuts-65-of-tokens-2boe),
+[analysis](https://pantheon-org.github.io/agentic-context/analysis/juliusbrussee-caveman/)).
+We did not install it: a short style instruction in its spirit was used.
+
+Same task (ts-05), Sonnet subagents, 2 runs each, no length limit in the plain condition:
+
+| Condition | total tokens (2 runs) | final message, words (about) |
+| --- | --- | --- |
+| plain | 76 034 / 76 828 | 175 / 165 |
+| "be brief, at most 3 short lines" | 74 731 / 75 392 | 52 / 32 |
+| caveman style everywhere, at most 3 lines | 76 399 / 78 111 | 36 / 52 |
+
+The one-line brevity instruction cuts the final message by about 70 percent and total tokens by
+about 2 percent (inside the noise). Caveman style adds nothing over it on the message, and total
+tokens did not fall: they are dominated by file reads and tool output, which a talking style does
+not touch. The visible check passed in all six runs; the hidden tests were not run on them. So:
+no template, the one-line instruction in `spec/hooks.md`, and no caveman. Not measured: the
+effect on reasoning quality of a hard terse style on harder tasks, and a real caveman install.
+
 ## Not proven
 
 - No real `claude -p` run: the container is not signed in. `claude-stream-json` is written from
@@ -59,7 +84,7 @@ has to explain statuses. The harness reproduced the states the A agents wrote (`
 - The trial replays diffs: the agents were Sonnet subagents, not processes launched by `loopless`.
   The harness part (phases, change, check, hooks) ran on real diffs; the agent part did not run
   through it. n = 2, one task, no effect size.
-- `fb` does not yet launch its agents through `loopless run`: it writes reports from inside the
+- `loopless bench` does not yet launch its agents through `loopless run`: it writes reports from inside the
   engine, with coarse phases (warning `phases_coarse`). Reviewer and fixer on one workspace map
   to several reports, not to one run.
 - Phases come from polling `git status` every 100 ms; the cost of that on a huge repository and

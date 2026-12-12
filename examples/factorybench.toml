@@ -1,4 +1,4 @@
-# Example config for `fb run -c examples/factorybench.toml`. Every key is optional; a flag on
+# Example config for `loopless bench run -c examples/factorybench.toml`. Every key is optional; a flag on
 # the command line wins over this file. Relative paths are relative to this file.
 name = "first-comparison"
 agent = "claude"               # claude (claude -p), mock (no model), cloud (untested)
@@ -29,7 +29,7 @@ score = 1                      # hidden-test runs at once: parallel Rust scoring
 
 [limits]
 cell_timeout_secs = 3600       # per cell, scoring excluded
-budget_usd = 150.0             # stop starting cells at this cost (`fb resume` to go on)
+budget_usd = 150.0             # stop starting cells at this cost (`loopless bench resume` to go on)
 retries = 1                    # infrastructure errors only, never a bad result
 keep_workdirs = "failed"       # none | failed | all
 

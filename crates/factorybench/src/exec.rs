@@ -54,7 +54,7 @@ async fn go(cfg: Config, mode: Mode, show: &ShowArgs) -> Result<ExitCode> {
     let name = cfg.name.clone();
     let prepared = runner::build(cfg, mode)?;
     for w in &prepared.warnings {
-        eprintln!("fb: {w}");
+        eprintln!("loopless: {w}");
     }
     let store = prepared.store.clone();
     let kind = match show.ui {
@@ -132,7 +132,7 @@ fn spawn_signal_handler(cancel: CancellationToken) {
             presses += 1;
             if presses == 1 {
                 eprintln!(
-                    "\nfb: stopping the sessions, results are kept (Ctrl-C again to quit now). Continue with `fb resume`."
+                    "\nfb: stopping the sessions, results are kept (Ctrl-C again to quit now). Continue with `loopless bench resume`."
                 );
                 cancel.cancel();
             } else {
@@ -170,7 +170,7 @@ fn finish(
     }
     if summary.cancelled {
         println!(
-            "Cancelled with {} cell(s) unfinished. Continue: fb resume {}",
+            "Cancelled with {} cell(s) unfinished. Continue: loopless bench resume {}",
             summary.stopped,
             store.root.display()
         );
@@ -308,6 +308,74 @@ pub fn sessions_cmd(run_dir: &Path, reviewer: &str) -> Result<ExitCode> {
     } else {
         ExitCode::from(1)
     })
+}
+
+fn median(mut v: Vec<f64>) -> f64 {
+    v.sort_by(f64::total_cmp);
+    match v.len() {
+        0 => 0.0,
+        n if n % 2 == 1 => v[n / 2],
+        n => f64::midpoint(v[n / 2 - 1], v[n / 2]),
+    }
+}
+
+/// Calibration constants: what a method costs and how fast and reliable it is, per model, as
+/// medians over the cells of a run (medians, not rankings: a few cells are noise). The file is
+/// the thing to rerun and compare when a model or an agent changes.
+pub fn baseline_cmd(run_dir: &Path, json: bool) -> Result<ExitCode> {
+    use std::collections::BTreeMap;
+    let store = Store::open(run_dir)?;
+    let (results, _) = store.load_results()?;
+    let mut groups: BTreeMap<(String, String), Vec<&RunRow>> = BTreeMap::new();
+    for r in results.values() {
+        if let Some(row) = &r.row {
+            groups
+                .entry((row.method.clone(), row.model.clone()))
+                .or_default()
+                .push(row);
+        }
+    }
+    let mut out = Vec::new();
+    for ((method, model), rows) in &groups {
+        let n = rows.len();
+        let passes = rows.iter().filter(|r| r.pass).count();
+        let pass_rows: Vec<&&RunRow> = rows.iter().filter(|r| r.pass).collect();
+        out.push(serde_json::json!({
+            "method": method, "model": model, "cells": n,
+            "pass_rate": passes as f64 / n as f64,
+            "median_seconds": median(pass_rows.iter().map(|r| r.seconds).collect()),
+            "median_tokens": median(pass_rows.iter().map(|r| r.tokens + r.review_tokens).collect()),
+            "median_cost_usd": median(pass_rows.iter().map(|r| r.cost_usd).collect()),
+            "note": "medians over passing cells",
+        }));
+    }
+    let doc = serde_json::json!({"schema": "loopless.baseline/0", "run": run_dir.display().to_string(), "groups": out});
+    std::fs::write(
+        run_dir.join("baseline.json"),
+        serde_json::to_string_pretty(&doc)? + "\n",
+    )?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&doc)?);
+    } else {
+        println!(
+            "{:<14} {:<10} {:>5} {:>6} {:>9} {:>10} {:>8}",
+            "method", "model", "cells", "pass", "seconds", "tokens", "cost"
+        );
+        for g in &out {
+            println!(
+                "{:<14} {:<10} {:>5} {:>5.0}% {:>9.1} {:>10.0} {:>8.3}",
+                g["method"].as_str().unwrap_or(""),
+                g["model"].as_str().unwrap_or(""),
+                g["cells"].as_u64().unwrap_or(0),
+                g["pass_rate"].as_f64().unwrap_or(0.0) * 100.0,
+                g["median_seconds"].as_f64().unwrap_or(0.0),
+                g["median_tokens"].as_f64().unwrap_or(0.0),
+                g["median_cost_usd"].as_f64().unwrap_or(0.0)
+            );
+        }
+        println!("written: {}", run_dir.join("baseline.json").display());
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 pub fn tasks_cmd(dir: &Path) -> Result<ExitCode> {

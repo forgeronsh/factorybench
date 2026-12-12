@@ -66,7 +66,7 @@ poll_secs = 30
   both in one table.
 - Review rounds multiply the sessions (reviewer, fixer): each is a new cloud session with its own
   push and clone.
-- Cancel: `fb` stops waiting; it cannot stop the remote session (there is no documented CLI
+- Cancel: `loopless bench` stops waiting; it cannot stop the remote session (there is no documented CLI
   call for it). Archive it from claude.ai/code.
 - A self-hosted environment (`docs: self-hosted-environments`) would avoid the VM limits; not
   explored.
