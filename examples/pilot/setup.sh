@@ -3,6 +3,10 @@
 # Claude Code headless) and the mock tracker plugin. Nothing else is touched.
 # usage: examples/pilot/setup.sh [HOME_DIR]     default /tmp/loopless-pilot
 set -eu
+for need in git python3 claude; do
+  command -v "$need" > /dev/null || { echo "setup: $need is required and not on PATH" >&2; exit 1; }
+done
+python3 -m pytest --version > /dev/null 2>&1 || { echo "setup: pytest is required: python3 -m pip install pytest" >&2; exit 1; }
 here="$(cd "$(dirname "$0")/.." && pwd)"
 home="${1:-/tmp/loopless-pilot}"
 mkdir -p "$home/items" "$home/plugins/mocktracker"

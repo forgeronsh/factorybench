@@ -10,6 +10,8 @@ pub struct Extract {
     pub final_message: Option<String>,
     /// Name and version written in `agent.adapter`; `None` for the `none` extractor.
     pub adapter: Option<&'static str>,
+    /// The model the agent reported, when its output says.
+    pub model: Option<String>,
 }
 
 fn metric(value: Option<u64>, source: &str) -> Value {
@@ -38,6 +40,7 @@ pub fn none(stdout: &[u8]) -> Extract {
         claim: None,
         final_message: (!tail.is_empty()).then_some(tail),
         adapter: None,
+        model: None,
     }
 }
 
@@ -46,6 +49,7 @@ pub fn claude_stream_json(stdout: &[u8]) -> Extract {
     let text = String::from_utf8_lossy(stdout);
     let mut result: Option<Value> = None;
     let mut tool_calls = 0u64;
+    let mut model: Option<String> = None;
     let mut per_message: std::collections::BTreeMap<String, [u64; 4]> =
         std::collections::BTreeMap::new();
     for line in text.lines() {
@@ -54,6 +58,9 @@ pub fn claude_stream_json(stdout: &[u8]) -> Extract {
         };
         match v.get("type").and_then(Value::as_str) {
             Some("result") => result = Some(v),
+            Some("system") if v["subtype"] == "init" => {
+                model = v["model"].as_str().map(String::from);
+            }
             Some("assistant") => {
                 let msg = &v["message"];
                 if let Some(blocks) = msg["content"].as_array() {
@@ -100,6 +107,7 @@ pub fn claude_stream_json(stdout: &[u8]) -> Extract {
             claim: None,
             final_message: None,
             adapter: Some("claude-stream-json/1"),
+            model,
         };
     };
     let u = &r["usage"];
@@ -145,6 +153,7 @@ pub fn claude_stream_json(stdout: &[u8]) -> Extract {
         claim: Some((status.to_string(), detail)),
         final_message: (!message.is_empty()).then(|| message.to_string()),
         adapter: Some("claude-stream-json/1"),
+        model,
     }
 }
 
@@ -172,10 +181,29 @@ mod tests {
         assert_eq!(u["turns"]["value"], 7);
         assert_eq!(u["tool_calls"]["value"], 6);
         assert_eq!(u["cost_usd"]["value"], 0.2017366);
+        assert_eq!(e.model.as_deref(), Some("claude-sonnet-5-5"));
         assert_eq!(e.claim.as_ref().map(|c| c.0.as_str()), Some("ok"));
         assert!(
             e.final_message
                 .is_some_and(|m| m.starts_with("`withoutBase`"))
         );
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::super::harness::agent_name_of;
+
+    #[test]
+    fn an_interpreter_names_its_script() {
+        let a = |v: &[&str]| {
+            agent_name_of(
+                None,
+                &v.iter().map(|s| (*s).to_string()).collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(a(&["sh", "/x/examples/agents/claude.sh"]), "claude");
+        assert_eq!(a(&["/usr/bin/claude", "-p"]), "claude");
+        assert_eq!(a(&["sh", "-c", "echo"]), "sh");
     }
 }

@@ -79,6 +79,7 @@ pub fn demo(dir: Option<PathBuf>) -> Result<()> {
             blocked_exit: Some(75),
             close_on_pass: true,
             clean_env: false,
+            agent_name: None,
             plugins: Vec::new(),
             home: None,
         };

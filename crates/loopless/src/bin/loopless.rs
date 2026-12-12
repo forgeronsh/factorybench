@@ -76,6 +76,9 @@ struct RunArgs {
     /// Where the item comes from: `file` (default, or `source` of `<home>/config.toml`) or a plugin.
     #[arg(long)]
     source: Option<String>,
+    /// The name written in the report (`agent.name`); default: the command, or the script it runs.
+    #[arg(long)]
+    agent_name: Option<String>,
     /// A plugin whose hooks receive the events (repeatable).
     #[arg(long = "plugin")]
     plugins: Vec<String>,
@@ -349,6 +352,7 @@ async fn real_main() -> anyhow::Result<ExitCode> {
                 close_on_pass,
                 clean_env,
                 source,
+                agent_name,
                 plugins,
                 json,
                 agent,
@@ -400,6 +404,7 @@ async fn real_main() -> anyhow::Result<ExitCode> {
                 blocked_exit,
                 close_on_pass,
                 clean_env,
+                agent_name,
                 plugins,
                 home: Some(home),
             };

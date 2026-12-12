@@ -72,6 +72,16 @@ pub fn git_env(dir: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<String
 
 /// The id of the tree of the working directory (tracked and untracked, ignored files left out),
 /// made with a temporary index so the agent's own index is never touched (H7).
+/// Paths a session leaves behind that are not its work.
+const ARTIFACTS: [&str; 6] = [
+    ":(exclude,glob)**/__pycache__/**",
+    ":(exclude,glob)**/*.pyc",
+    ":(exclude,glob)**/.pytest_cache/**",
+    ":(exclude,glob)**/.mypy_cache/**",
+    ":(exclude,glob)**/.ruff_cache/**",
+    ":(exclude,glob)**/.DS_Store",
+];
+
 pub fn tree_id(dir: &Path) -> Result<String> {
     let idx = std::env::temp_dir().join(format!(
         "loopless-index-{}-{}",
@@ -83,8 +93,10 @@ pub fn tree_id(dir: &Path) -> Result<String> {
     ));
     let p = idx.to_string_lossy().to_string();
     let env = [("GIT_INDEX_FILE", p.as_str())];
-    let r = git_env(dir, &["add", "-A", "--", "."], &env)
-        .and_then(|_| git_env(dir, &["write-tree"], &env));
+    // Build and cache artifacts are never part of the change, with or without a .gitignore.
+    let mut add = vec!["add", "-A", "--", "."];
+    add.extend(ARTIFACTS);
+    let r = git_env(dir, &add, &env).and_then(|_| git_env(dir, &["write-tree"], &env));
     let _removed = std::fs::remove_file(&idx);
     r
 }

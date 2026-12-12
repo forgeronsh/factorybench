@@ -253,3 +253,38 @@ fn an_item_without_proofs_is_flagged_or_refused() {
     assert_eq!(code, 3);
     let _ = &f.repo;
 }
+
+#[test]
+fn build_artifacts_are_not_part_of_the_change_and_the_agent_is_named() {
+    let f = fixture("T-9", proofs());
+    let out = f._t.path().join("out");
+    let (code, r) = loopless(
+        &f,
+        &out,
+        &[],
+        "mkdir -p __pycache__ && echo x > __pycache__/a.pyc && echo y > b.pyc && echo ok > marker.txt && echo done",
+    );
+    assert_eq!(code, 0);
+    assert_eq!(r["outcome"]["change"]["files"], 1, "{r}");
+    // `sh -c ...` is an interpreter with no script: the command name stands.
+    assert_eq!(r["agent"]["name"], "sh");
+    let (code, r) = {
+        let st = Command::new(cargo_bin("loopless"))
+            .arg("run")
+            .arg(&f.item)
+            .args(["--dir"])
+            .arg(f._t.path().join("work2"))
+            .arg("--out")
+            .arg(f._t.path().join("out2"))
+            .args(["--agent-name", "reviewer", "--", "sh", "-c", "echo hi"])
+            .output()
+            .expect("run");
+        let rep = std::fs::read_to_string(f._t.path().join("out2/report.json")).expect("report");
+        (
+            st.status.code(),
+            serde_json::from_str::<Value>(&rep).expect("json"),
+        )
+    };
+    assert_eq!(code, Some(0));
+    assert_eq!(r["agent"]["name"], "reviewer");
+}
