@@ -8,6 +8,7 @@ pub mod events;
 pub mod exec;
 pub mod isolation;
 pub mod matrix;
+pub mod modelscore;
 pub mod prompt;
 pub mod report;
 pub mod runner;

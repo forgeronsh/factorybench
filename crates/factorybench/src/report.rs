@@ -2,8 +2,8 @@
 //! numbers, paired comparisons. Printed as a terminal table, written as Markdown and JSON.
 //!
 //! The scores are those of the bench (`scoring.rs`, a port of `report.py`); nothing is
-//! redefined here. A model-choice score is not integrated yet: `Report::extra` is where it
-//! plugs in once the bench defines it.
+//! redefined here. The model-choice score (`modelscore.rs`) is added when a run has several
+//! models.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -53,6 +53,8 @@ pub struct Report {
     pub comparisons: Vec<AbResult>,
     pub errors: Vec<String>,
     pub cost_usd: f64,
+    /// The model-choice score per language, over every method; empty with a single model.
+    pub model_choice: Vec<crate::modelscore::ModelCell>,
     /// Scores that are not defined by `report.py`, by name (for example the model-choice
     /// score of the bench, when it lands).
     pub extra: BTreeMap<String, f64>,
@@ -136,6 +138,11 @@ pub fn build(name: &str, rows: &[RunRow], results: &[CellResult]) -> Report {
         .filter(|r| r.verdict == Verdict::Error)
         .map(|r| format!("{}: {}", r.id, r.error.as_deref().unwrap_or("error")))
         .collect();
+    let model_choice = if models.len() > 1 {
+        crate::modelscore::model_cells(rows)
+    } else {
+        Vec::new()
+    };
     Report {
         name: name.to_owned(),
         runs: rows.len(),
@@ -154,6 +161,7 @@ pub fn build(name: &str, rows: &[RunRow], results: &[CellResult]) -> Report {
         errors,
         cost_usd: results.iter().fold(0.0, |s, r| s + r.cost_usd),
         extra: BTreeMap::new(),
+        model_choice,
     }
 }
 
@@ -307,6 +315,13 @@ impl Report {
                 self.model_table().terminal()
             );
         }
+        if !self.model_choice.is_empty() {
+            let _ = write!(
+                s,
+                "\nModel choice per language (see docs/model-score.md)\n{}",
+                crate::modelscore::markdown(&self.model_choice)
+            );
+        }
         let lines = self.ab_lines();
         if !lines.is_empty() {
             s.push_str("\nPaired comparisons (95% bootstrap over tasks)\n");
@@ -345,6 +360,13 @@ impl Report {
             "\n## Score per method and model\n\n{}\n",
             self.model_table().markdown()
         );
+        if !self.model_choice.is_empty() {
+            let _ = write!(
+                s,
+                "\n## Model choice per language (0 to 10, over every method; see docs/model-score.md)\n\n{}",
+                crate::modelscore::markdown(&self.model_choice)
+            );
+        }
         for (title, list) in [("tier", &self.by_tier), ("language", &self.by_lang)] {
             let t = group_table(
                 title,
