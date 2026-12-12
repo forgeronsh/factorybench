@@ -345,6 +345,16 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
     {
         cmd.env_remove(k);
     }
+    // The limits of the run request reach the agent: it applies them (a script reads these).
+    if let Some(t) = o.max_turns {
+        cmd.env("LOOPLESS_MAX_TURNS", t.to_string());
+    }
+    if let Some(b) = o.budget_usd {
+        cmd.env("LOOPLESS_BUDGET_USD", b.to_string());
+    }
+    if let Some(t) = o.timeout_s {
+        cmd.env("LOOPLESS_TIMEOUT_S", t.to_string());
+    }
     cmd.env("LOOPLESS_ITEM", run_dir_abs.join("item.json"))
         .env("LOOPLESS_ITEM_MD", run_dir_abs.join("item.md"))
         .env("LOOPLESS_WORKDIR", &dir)
@@ -388,6 +398,8 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
     let (mut first_change, mut last_change): (Option<f64>, Option<f64>) = (None, None);
     let timeout = o.timeout_s.map(Duration::from_secs_f64);
     let mut timed_out = false;
+    let mut turn_limit_hit: Option<u64> = None;
+    let mut last_turn_check = Instant::now();
     let status = loop {
         match child.try_wait()? {
             Some(s) => break s,
@@ -407,6 +419,21 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
                     std::thread::sleep(Duration::from_millis(500));
                     kill_group(pgid, rustix::process::Signal::KILL);
                     break child.wait()?;
+                }
+                // The agent is given `max_turns` and is expected to stop itself. With a stream the
+                // harness can read, it also counts the turns and kills the agent past the limit.
+                if let (Some(limit), "claude-stream-json") = (o.max_turns, o.usage.as_str())
+                    && last_turn_check.elapsed() >= Duration::from_millis(500)
+                {
+                    last_turn_check = Instant::now();
+                    let seen = turns_seen(&o.out.join("stdout.raw"));
+                    if seen > u64::from(limit) {
+                        turn_limit_hit = Some(seen);
+                        kill_group(pgid, rustix::process::Signal::TERM);
+                        std::thread::sleep(Duration::from_millis(500));
+                        kill_group(pgid, rustix::process::Signal::KILL);
+                        break child.wait()?;
+                    }
                 }
                 let s = observe(&dir);
                 if s != cur {
@@ -541,6 +568,8 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
     let claim_detail = ex.claim.as_ref().map(|c| c.1.clone()).unwrap_or_default();
     let exit_kind = if timed_out {
         "timeout"
+    } else if turn_limit_hit.is_some() {
+        "budget"
     } else if status.code().is_none() {
         "killed"
     } else if exit_code == Some(0)
@@ -557,6 +586,29 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
     let claim_infra = ex.claim.as_ref().is_some_and(|c| c.0 == "infra");
     if exit_kind == "error" && exit_code == Some(0) {
         warnings.push(json!({"code": "claim_failed", "detail": claim_detail}));
+    }
+    // Limits the harness cannot enforce itself are checked after the fact (never silently).
+    if let Some(n) = turn_limit_hit {
+        warnings.push(json!({"code": "turn_limit_killed",
+            "detail": format!("killed after {n} turns, max_turns is {}", o.max_turns.unwrap_or(0))}));
+    }
+    let used = |k: &str| ex.usage[k]["value"].as_f64();
+    if let (Some(limit), Some(turns)) = (o.max_turns, used("turns"))
+        && turns > f64::from(limit)
+    {
+        warnings.push(json!({"code": "limit_exceeded",
+            "detail": format!("{turns} turns, max_turns is {limit}")}));
+    }
+    if let (Some(limit), Some(cost)) = (o.budget_usd, used("cost_usd"))
+        && cost > limit * 1.05
+    {
+        warnings.push(json!({"code": "limit_exceeded",
+            "detail": format!("cost {cost:.4} USD, budget_usd is {limit}")}));
+    }
+    let can_see = ex.adapter.is_some();
+    if (o.max_turns.is_some() || o.budget_usd.is_some()) && !can_see {
+        warnings.push(json!({"code": "limit_unverified",
+            "detail": "max_turns and budget_usd are passed to the agent (LOOPLESS_MAX_TURNS, LOOPLESS_BUDGET_USD); with no usage adapter the harness cannot see whether it applied them"}));
     }
     // `done` needs exit 0, and `error` a non-zero exit: an agent that exits 0 but claims failure
     // is recorded as done with a warning, its claim never overrides the evidence (A7).
@@ -621,7 +673,8 @@ pub fn run(o: &RunOpts) -> Result<RunOutcome> {
                                "insertions": ins, "deletions": del, "commits": commits},
                     "conclusion": conclusion},
         "usage": ex.usage,
-        "limits": {"timeout_s": o.timeout_s, "budget_usd": o.budget_usd, "max_turns": o.max_turns},
+        "limits": {"timeout_s": o.timeout_s, "budget_usd": o.budget_usd, "max_turns": o.max_turns,
+                   "enforced": enforced_by(o)},
         "flags": {"claimed_done_check_failed": claimed && check_result == "fail",
                   "leak_check": leak, "workspace_overlap": overlap_flag, "warnings": warnings},
     });
@@ -720,4 +773,37 @@ pub fn agent_name_of(given: Option<&str>, argv: &[String]) -> String {
         }
         _ => prog,
     }
+}
+
+/// Distinct assistant messages in a Claude stream so far: the turns the agent has taken.
+fn turns_seen(stdout: &Path) -> u64 {
+    let text = std::fs::read_to_string(stdout).unwrap_or_default();
+    let ids: std::collections::BTreeSet<String> = text
+        .lines()
+        .filter(|l| l.contains("\"type\":\"assistant\""))
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter_map(|v| v["message"]["id"].as_str().map(String::from))
+        .collect();
+    ids.len() as u64
+}
+
+/// Who holds each limit: `harness` kills the agent, `agent` is told and expected to stop itself,
+/// `harness+agent` both (turns of a Claude stream). Only the limits that were set appear.
+fn enforced_by(o: &RunOpts) -> Value {
+    let mut m = serde_json::Map::new();
+    if o.timeout_s.is_some() {
+        m.insert("timeout_s".into(), json!("harness"));
+    }
+    if o.max_turns.is_some() {
+        let by = if o.usage == "claude-stream-json" {
+            "harness+agent"
+        } else {
+            "agent"
+        };
+        m.insert("max_turns".into(), json!(by));
+    }
+    if o.budget_usd.is_some() {
+        m.insert("budget_usd".into(), json!("agent"));
+    }
+    Value::Object(m)
 }

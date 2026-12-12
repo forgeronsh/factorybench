@@ -396,6 +396,34 @@
             "null"
           ],
           "minimum": 1
+        },
+        "enforced": {
+          "description": "Who holds each limit that was set: the harness kills the agent, the agent is told (LOOPLESS_MAX_TURNS, LOOPLESS_BUDGET_USD, LOOPLESS_TIMEOUT_S) and stops itself, or both.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "timeout_s": {
+              "enum": [
+                "harness",
+                "agent",
+                "harness+agent"
+              ]
+            },
+            "budget_usd": {
+              "enum": [
+                "harness",
+                "agent",
+                "harness+agent"
+              ]
+            },
+            "max_turns": {
+              "enum": [
+                "harness",
+                "agent",
+                "harness+agent"
+              ]
+            }
+          }
         }
       }
     },

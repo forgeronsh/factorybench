@@ -376,3 +376,104 @@ fn a_wrong_hash_or_a_missing_file_refuses_the_run() {
     let (code, _) = loopless(&f, &f._t.path().join("o2"), &[], "echo done");
     assert_eq!(code, 4);
 }
+
+fn warnings(r: &Value) -> Vec<String> {
+    r["flags"]["warnings"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|w| w["code"].as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn stream_turn(id: &str) -> String {
+    format!(
+        r#"{{"type":"assistant","message":{{"id":"{id}","content":[{{"type":"text","text":"x"}}],"usage":{{"input_tokens":1,"output_tokens":1}}}}}}"#
+    )
+}
+
+#[test]
+fn the_limits_of_the_run_reach_the_agent_and_the_report_says_who_holds_them() {
+    let f = fixture("T-12", proofs());
+    let out = f._t.path().join("out");
+    let (code, r) = loopless(
+        &f,
+        &out,
+        &["--max-turns", "1", "--budget-usd", "0.5", "--timeout", "60"],
+        "echo \"$LOOPLESS_MAX_TURNS $LOOPLESS_BUDGET_USD $LOOPLESS_TIMEOUT_S\" > marker.txt; echo done",
+    );
+    assert_eq!(code, 0);
+    let seen = std::fs::read_to_string(f.work.join("marker.txt")).expect("marker");
+    assert_eq!(seen.trim(), "1 0.5 60", "the agent must be told its limits");
+    assert_eq!(r["limits"]["enforced"]["timeout_s"], "harness");
+    assert_eq!(r["limits"]["enforced"]["max_turns"], "agent");
+    assert_eq!(r["limits"]["enforced"]["budget_usd"], "agent");
+    // no usage adapter: the harness cannot see whether the agent applied them, and says so
+    assert!(
+        warnings(&r).contains(&"limit_unverified".to_string()),
+        "{r}"
+    );
+}
+
+#[test]
+fn an_agent_past_max_turns_is_killed_and_the_report_says_so() {
+    let f = fixture("T-13", proofs());
+    let out = f._t.path().join("out");
+    let script = format!(
+        "echo '{}'; echo '{}'; echo '{}'; sleep 8; echo ok > marker.txt",
+        stream_turn("m1"),
+        stream_turn("m2"),
+        stream_turn("m3")
+    );
+    let t0 = std::time::Instant::now();
+    let (code, r) = loopless(
+        &f,
+        &out,
+        &["--usage", "claude-stream-json", "--max-turns", "1"],
+        &script,
+    );
+    assert_eq!(code, 0);
+    assert!(t0.elapsed().as_secs() < 7, "it must not wait for the agent");
+    assert_eq!(r["outcome"]["exit_kind"], "budget", "{r}");
+    assert!(
+        warnings(&r).contains(&"turn_limit_killed".to_string()),
+        "{r}"
+    );
+    assert!(
+        !f.work.join("marker.txt").exists(),
+        "the agent was stopped before it finished"
+    );
+    assert_eq!(r["limits"]["enforced"]["max_turns"], "harness+agent");
+}
+
+#[test]
+fn a_reported_overrun_is_flagged_and_the_timeout_is_enforced() {
+    let f = fixture("T-14", proofs());
+    let out = f._t.path().join("out");
+    let result = r#"{"type":"result","subtype":"success","is_error":false,"result":"done","num_turns":6,"total_cost_usd":2.0,"usage":{"input_tokens":1,"output_tokens":1}}"#;
+    let (code, r) = loopless(
+        &f,
+        &out,
+        &[
+            "--usage",
+            "claude-stream-json",
+            "--max-turns",
+            "1",
+            "--budget-usd",
+            "0.5",
+        ],
+        &format!("echo '{}'; echo '{result}'", stream_turn("m1")),
+    );
+    assert_eq!(code, 0);
+    let w = warnings(&r);
+    assert_eq!(
+        w.iter().filter(|c| *c == "limit_exceeded").count(),
+        2,
+        "{r}"
+    );
+    let (code, r) = loopless(&f, &f._t.path().join("o2"), &["--timeout", "1"], "sleep 20");
+    assert_eq!(code, 0);
+    assert_eq!(r["outcome"]["exit_kind"], "timeout");
+}
