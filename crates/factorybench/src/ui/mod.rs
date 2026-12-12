@@ -16,6 +16,8 @@ pub enum UiKind {
     Json,
     /// Nothing but errors and the final report.
     Quiet,
+    /// Prints text frames of the full-screen UI (half way, at the end), for documentation.
+    Snapshot,
 }
 
 pub fn fmt_duration(ms: u64) -> String {
