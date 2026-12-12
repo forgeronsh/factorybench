@@ -178,6 +178,10 @@ pub struct RunArgs {
     /// Private pack of hidden tests.
     #[arg(long)]
     pub hidden: Option<PathBuf>,
+    /// `fb doctor` only: send one tiny real request to `claude -p` (a fraction of a cent) to
+    /// prove the login works.
+    #[arg(long)]
+    pub probe: bool,
     /// Seed of the mock agent.
     #[arg(long)]
     pub mock_seed: Option<u64>,

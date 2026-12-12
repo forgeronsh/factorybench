@@ -10,7 +10,7 @@ Goal: validate the real adapter with the smallest spend, before any grid.
    if the work directory or an added directory overlaps the pack, and denies the agent's
    Read, Grep, Glob and Edit tools on it. A shell is not blocked by a deny rule: use a
    throwaway machine or container.
-4. `cargo build --release`, then `fb doctor` and `fb validate` must show no failure.
+4. `cargo build --release`, then `fb doctor --probe` (one tiny real request: proves the login) and `fb validate` must show no failure. For the v2 method set `V2_DIR` to `proposals/v2/plugin` of the nanofactory branch of PR 73 (not in nanofactory main), otherwise `fb validate` flags it: use `raw` and `old` only.
 
 ## Step 1: one cell (a few dollars at most)
 

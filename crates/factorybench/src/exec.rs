@@ -273,12 +273,12 @@ pub async fn doctor(args: &RunArgs) -> Result<ExitCode> {
     if args.agent.is_none() && args.config.is_none() {
         cfg.agent = AgentKind::Claude;
     }
-    let mut bad = 0;
-    let mut check = |ok: bool, what: &str, fix: &str| {
+    let bad = std::cell::Cell::new(0_u32);
+    let check = |ok: bool, what: &str, fix: &str| {
         println!("{} {what}", if ok { "ok     " } else { "MISSING" });
         if !ok {
             println!("         {fix}");
-            bad += 1;
+            bad.set(bad.get() + 1);
         }
     };
     let which = |p: &str| {
@@ -320,6 +320,54 @@ pub async fn doctor(args: &RunArgs) -> Result<ExitCode> {
         &format!("tasks in {}", cfg.tasks_dir.display()),
         "run fb from the factorybench checkout",
     );
+    if args.probe && bad.get() == 0 {
+        let out = tokio::process::Command::new(&cfg.claude.binary)
+            .args([
+                "-p",
+                "Reply with the single word ok.",
+                "--max-turns",
+                "1",
+                "--output-format",
+                "json",
+                "--no-session-persistence",
+            ])
+            .output()
+            .await;
+        let (ok, what) = match out {
+            Ok(o) => {
+                let text = String::from_utf8_lossy(&o.stdout).into_owned();
+                let v: serde_json::Value = text
+                    .lines()
+                    .rev()
+                    .find_map(|l| serde_json::from_str(l).ok())
+                    .unwrap_or_default();
+                let is_error = v["is_error"].as_bool().unwrap_or(true);
+                let cost = v["total_cost_usd"].as_f64().unwrap_or(0.0);
+                if o.status.success() && !is_error {
+                    (
+                        true,
+                        format!("a real `claude -p` request answered (${cost:.4})"),
+                    )
+                } else {
+                    let msg = v["result"].as_str().unwrap_or(text.trim());
+                    (
+                        false,
+                        format!(
+                            "a real `claude -p` request: {}",
+                            crate::text::clip(msg, 120)
+                        ),
+                    )
+                }
+            }
+            Err(e) => (false, format!("a real `claude -p` request: {e}")),
+        };
+        check(
+            ok,
+            &what,
+            "run `claude auth login`, or export ANTHROPIC_API_KEY",
+        );
+    }
+    let bad = bad.get();
     if bad > 0 {
         println!("\n{bad} thing(s) to fix before a real run. `--agent mock` needs none of them.");
         return Ok(ExitCode::from(1));
