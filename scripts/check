@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+# Everything CI checks, in one command: lint, test, then build. The pre-push hook runs it.
+set -eu
+cd "$(dirname "$0")/.."
+./scripts/lint
+./scripts/test
+./scripts/build
+echo "check: ok"

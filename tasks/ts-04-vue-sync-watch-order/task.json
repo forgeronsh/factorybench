@@ -1,0 +1,15 @@
+{
+ "id": "ts-04-vue-sync-watch-order",
+ "lang": "typescript",
+ "tier": 3,
+ "source": "SWE-bench/SWE-bench_Multilingual vuejs__core-11589 (https://huggingface.co/datasets/SWE-bench/SWE-bench_Multilingual); PR https://github.com/vuejs/core/pull/11589 (merged 2024-08), issue https://github.com/vuejs/core/issues/11577",
+ "license": "MIT",
+ "repo": "https://github.com/vuejs/core.git",
+ "base_commit": "3653bc0f45d6fedf84e29b64ca52584359c383c0",
+ "setup": "pnpm install --frozen-lockfile --ignore-scripts",
+ "setup_timeout": 900,
+ "visible_check": "npx vitest run packages/runtime-core/__tests__/apiWatch.spec.ts",
+ "hidden_cmd": "npx vitest run packages/runtime-core/__tests__/apiWatch.spec.ts packages/reactivity/__tests__/effect.spec.ts packages/reactivity/__tests__/computed.spec.ts",
+ "timeout": 600,
+ "labels": []
+}

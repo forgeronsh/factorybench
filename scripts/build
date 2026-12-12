@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+# Build: CI runs it in the `build` job, `scripts/check` locally.
+# What the build produces goes to dist/: CI keeps it as the run's artifact, and the release
+# workflow can attest and publish it.
+set -eu
+cd "$(dirname "$0")/.."
+
+# Add the project's build here.
+echo "build: nothing to build yet"

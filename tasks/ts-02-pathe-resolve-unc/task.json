@@ -1,0 +1,15 @@
+{
+ "id": "ts-02-pathe-resolve-unc",
+ "lang": "typescript",
+ "tier": 2,
+ "source": "github unjs/pathe issue #245 / PR #246 (merged 2026-07-08, commit b52fcac): https://github.com/unjs/pathe/issues/245 https://github.com/unjs/pathe/pull/246 ; not in SWE-bench-like sets",
+ "license": "MIT",
+ "repo": "https://github.com/unjs/pathe.git",
+ "base_commit": "55a21be8a14b70ec67098d3f68f54a34f3796fd4",
+ "setup": "pnpm install --frozen-lockfile --ignore-scripts",
+ "setup_timeout": 600,
+ "visible_check": "npx vitest run test/index.spec.ts test/utils.spec.ts",
+ "hidden_cmd": "npx vitest run test/index.spec.ts",
+ "timeout": 300,
+ "labels": []
+}

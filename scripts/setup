@@ -1,0 +1,33 @@
+#!/usr/bin/env sh
+# Prepares a clone for work: the tools pinned in .prototools, then the git hooks.
+# Safe to run again. `scripts/setup --hooks-env` also installs the hooks' environments now,
+# instead of at the first commit (the Claude session hook does that).
+set -eu
+cd "$(dirname "$0")/.."
+
+if grep -qE '^[[:space:]]*[a-z][a-z0-9-]*[[:space:]]*=' .prototools 2>/dev/null; then
+  if command -v proto >/dev/null 2>&1; then
+    proto install
+  else
+    echo "setup: install proto first (https://moonrepo.dev/proto), then run this again" >&2
+    exit 1
+  fi
+fi
+
+# The packages, when the project has some.
+if [ -f bun.lock ]; then
+  bun install --frozen-lockfile
+fi
+
+if command -v pre-commit >/dev/null 2>&1; then
+  if [ "${1:-}" = "--hooks-env" ]; then
+    pre-commit install --install-hooks
+  else
+    pre-commit install
+  fi
+else
+  echo "setup: install pre-commit (pipx install pre-commit, uv tool install pre-commit or brew install pre-commit), then run this again" >&2
+  exit 1
+fi
+
+echo "setup: ok"

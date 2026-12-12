@@ -1,0 +1,15 @@
+{
+ "id": "rs-01-gitignore-bare-negation",
+ "lang": "rust",
+ "tier": 1,
+ "source": "github BurntSushi/ripgrep issue/PR #3527, fix commit b466c0b8e53b2f59ca80e611f62f7d5a91a8be5d (2026-11-22): https://github.com/BurntSushi/ripgrep/issues/3527 ; not in SWE-bench Multilingual / Multi-SWE-bench (post-dates them)",
+ "license": "Unlicense OR MIT",
+ "repo": "https://github.com/BurntSushi/ripgrep.git",
+ "base_commit": "a3ae2f42a5f6cdc45e850d7d8aa75b3d1c294fea",
+ "setup": "cargo fetch --locked && cargo build --locked && cargo test --locked --no-run --test integration && cargo test --locked --no-run -p ignore --lib",
+ "setup_timeout": 900,
+ "visible_check": "cargo test --locked -q -p ignore --lib",
+ "hidden_cmd": "cargo test --locked -q --test integration -- regression::r3527 --exact",
+ "timeout": 600,
+ "labels": []
+}

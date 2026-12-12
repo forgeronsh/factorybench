@@ -1,0 +1,15 @@
+{
+ "id": "rs-03-unrestricted-partial-override",
+ "lang": "rust",
+ "tier": 3,
+ "source": "github sharkdp/fd issue #2192, fix commit 8e7a1ab6b68ca2ab8164bcac73b58970e7ccb708 (2026-10-25): https://github.com/sharkdp/fd/issues/2192 ; not in SWE-bench Multilingual / Multi-SWE-bench (post-dates them)",
+ "license": "MIT OR Apache-2.0",
+ "repo": "https://github.com/sharkdp/fd.git",
+ "base_commit": "c44735ec0f130c2486afe9c976937c03b57a8c62",
+ "setup": "cargo fetch --locked && cargo build --locked && cargo test --locked --no-run",
+ "setup_timeout": 900,
+ "visible_check": "cargo test --locked -q --bin fd && cargo test --locked -q --test tests -- unrestricted opposing hidden no_ignore",
+ "hidden_cmd": "cargo test --locked -q --test tests -- test_unrestricted_partial_override",
+ "timeout": 600,
+ "labels": []
+}

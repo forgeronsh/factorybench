@@ -1,0 +1,15 @@
+{
+ "id": "ts-01-ts-pattern-unprintable-input",
+ "lang": "typescript",
+ "tier": 1,
+ "source": "github gvergnaud/ts-pattern PR #391 (merged 2026-11-21, merge 0165347): https://github.com/gvergnaud/ts-pattern/pull/391 ; not in SWE-bench-like sets",
+ "license": "MIT",
+ "repo": "https://github.com/gvergnaud/ts-pattern.git",
+ "base_commit": "ff0418df25162c27d22ef8f594a8643fcf90aedc",
+ "setup": "npm ci --ignore-scripts --no-audit --no-fund",
+ "setup_timeout": 600,
+ "visible_check": "npx jest tests/exhaustive-match.test.ts tests/otherwise.test.ts",
+ "hidden_cmd": "npx jest tests/exhaustive-match.test.ts",
+ "timeout": 300,
+ "labels": []
+}

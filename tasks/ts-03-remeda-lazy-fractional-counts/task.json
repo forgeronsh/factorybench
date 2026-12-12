@@ -1,0 +1,15 @@
+{
+ "id": "ts-03-remeda-lazy-fractional-counts",
+ "lang": "typescript",
+ "tier": 3,
+ "source": "github remeda/remeda PR #1469 (merged 2026-10-25, commit 486032b): https://github.com/remeda/remeda/pull/1469 ; not in SWE-bench-like sets",
+ "license": "MIT",
+ "repo": "https://github.com/remeda/remeda.git",
+ "base_commit": "f82742ba8ca0990cab0d8f0c3b9ce7d3fb07bc99",
+ "setup": "npm ci --ignore-scripts --no-audit --no-fund --workspace packages/remeda --include-workspace-root",
+ "setup_timeout": 900,
+ "visible_check": "cd packages/remeda && npx vitest run --project runtime src/take.test.ts src/drop.test.ts src/flat.test.ts src/pipe.test.ts",
+ "hidden_cmd": "cd packages/remeda && npx vitest run src/take.test.ts src/drop.test.ts src/flat.test.ts src/take.test-prop.ts src/drop.test-prop.ts src/flat.test-d.ts",
+ "timeout": 600,
+ "labels": []
+}

@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""factorybench: prepare a task workspace, score it with hidden tests, validate a task.
+
+Usage:
+  bench list
+  factorybench prepare <task> <rundir>     clone the repo at base_commit, warm it, add scaffold, local origin
+  bench score <task> <rundir>       apply hidden tests, run hidden_cmd, print JSON (also metrics)
+  bench case-prepare <case> <rundir>   frozen diff to review (reviews/<case>.json + .diff)\n  bench case-validate <case>           visible check passes; hidden fails for a defect case, passes for a clean one\n  bench validate <task>             base must FAIL hidden tests, base+gold.patch must PASS
+Env: BENCH_CACHE (default ~/.cache/factorybench) holds bare mirrors and warmed templates.
+"""
+import json, os, shutil, subprocess, sys, time, pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parent
+TASKS = ROOT / "tasks"
+# Hidden tests, gold patches and review cases are NOT in this public repository.
+# Point FACTORYBENCH_HIDDEN at a checkout of the private pack (default: ./hidden).
+HIDDEN = pathlib.Path(os.environ.get("FACTORYBENCH_HIDDEN", ROOT / "hidden"))
+
+def hidden_dir(t):
+    d = HIDDEN / "tasks" / t["id"]
+    if not d.exists():
+        sys.exit(f"hidden tests for {t['id']} not found in {HIDDEN}: set FACTORYBENCH_HIDDEN (see README)")
+    return d
+CACHE = pathlib.Path(os.environ.get("BENCH_CACHE", pathlib.Path.home() / ".cache/factorybench"))
+
+def sh(cmd, cwd=None, timeout=None, check=False, env=None):
+    e = dict(os.environ); e.update(env or {})
+    r = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=e)
+    if check and r.returncode:
+        sys.exit(f"FAILED: {cmd}\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
+    return r
+
+def load(tid):
+    d = TASKS / tid
+    t = json.loads((d / "task.json").read_text()); t["dir"] = d
+    return t
+
+def template(t):
+    """warmed checkout of the repo at base_commit, built once"""
+    dst = CACHE / "templates" / t["id"]
+    if dst.exists(): return dst
+    mirror = CACHE / "mirrors" / t["repo"].rstrip("/").split("/")[-1]
+    mirror.parent.mkdir(parents=True, exist_ok=True)
+    if not mirror.exists():
+        sh(f"git clone -q --bare {t['repo']} {mirror}", check=True)
+    r = sh(f"git cat-file -e {t['base_commit']}", cwd=mirror)
+    if r.returncode: sh(f"git fetch -q origin {t['base_commit']}", cwd=mirror, check=True)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(dst.name + ".tmp")  # built aside, so a failed setup leaves no half-made template
+    if tmp.exists(): shutil.rmtree(tmp)
+    sh(f"git clone -q {mirror} {tmp} && git -C {tmp} checkout -q {t['base_commit']}", check=True)
+    if t.get("setup"):
+        sh(t["setup"], cwd=tmp, timeout=t.get("setup_timeout", 1800), check=True)
+    tmp.rename(dst)
+    return dst
+
+def scaffold(repo, t):
+    """AGENTS.md and scripts/check, committed as the base commit of the run"""
+    (repo / "scripts").mkdir(exist_ok=True)
+    chk = repo / "scripts" / "check"
+    chk.write_text("#!/bin/sh\n# Visible check of the repository (a fast subset). Hidden tests exist elsewhere.\nset -e\n" + t["visible_check"] + "\n")
+    chk.chmod(0o755)
+    a = repo / "AGENTS.md"
+    prior = a.read_text() if a.exists() else ""
+    a.write_text(prior + "\n\n# factorybench\nRun `./scripts/check` to verify your work (fast subset of the tests). Language: %s. Do not edit generated or vendored files.\n" % t["lang"])
+
+def prepare(tid, run):
+    t = load(tid); run = pathlib.Path(run).resolve()
+    tpl = template(t)
+    if run.exists(): shutil.rmtree(run)
+    (run / "tickets").mkdir(parents=True)
+    sh(f"cp -a {tpl} {run}/repo", check=True)
+    repo = run / "repo"
+    # anti-leak: no upstream history (it holds the fix), a fresh repo with one commit
+    shutil.rmtree(repo / ".git")
+    sh("git init -q -b main && git config user.email bench@example.com && git config user.name bench", cwd=repo, check=True)
+    sh("git add -A && git commit -q -m 'base'", cwd=repo, check=True)
+    scaffold(repo, t)
+    sh("git add -A -f scripts AGENTS.md && git commit -q -m 'bench scaffolding' --allow-empty", cwd=repo, check=True)
+    sh(f"git init -q --bare {run}/origin.git && git remote remove origin; git remote add origin {run}/origin.git && git push -q origin main && git branch -q -u origin/main", cwd=repo, check=True)
+    shutil.copy(t["dir"] / "ticket.md", run / "tickets" / f"{t['id']}.md")
+    (run / "tickets" / f"{t['id']}.comments.md").write_text(f"# comments of {t['id']} (append only)\n")
+    if (t["dir"] / "design.md").exists():
+        shutil.copy(t["dir"] / "design.md", run / "tickets" / f"Design-{t['id']}.md")
+    (run / "task.json").write_text(json.dumps({k: v for k, v in t.items() if k != "dir"}))
+    print(run)
+
+def gold_files(t):
+    p = hidden_dir(t) / "gold.patch"
+    if not p.exists(): return set()
+    out = sh(f"git apply --numstat {p}", cwd="/tmp").stdout
+    return {l.split("\t")[2] for l in out.splitlines()}
+
+def metrics(t, repo):
+    base = sh("git rev-parse main", cwd=repo).stdout.strip()
+    r = sh("git diff --numstat main...HEAD", cwd=repo)
+    files = [l.split("\t") for l in r.stdout.splitlines() if l]
+    br = sh("git branch --show-current", cwd=repo).stdout.strip()
+    if br == "main":  # work left uncommitted or on main: diff against origin/main
+        r = sh("git diff --numstat origin/main", cwd=repo); files = [l.split("\t") for l in r.stdout.splitlines() if l]
+    gold = gold_files(t)
+    istest = lambda f: any(s in f.lower() for s in ("test", "spec", "__tests__"))
+    changed = [f[2] for f in files]
+    oos = [f for f in changed if f not in gold and not istest(f)]
+    return {"files_changed": len(changed), "lines": sum(int(f[0]) + int(f[1]) for f in files if f[0].isdigit()),
+            "branch": br, "out_of_scope_files": oos, "test_files_touched": [f for f in changed if istest(f)],
+            "gold_files_missed": sorted(gold - set(changed))}
+
+def hidden_run(t, repo):
+    h = hidden_dir(t)
+    if (h / "test.patch").exists():
+        # hidden tests overwrite the agent's own versions of the same files, then the agent's other tests stay
+        files = [l.split("\t")[2] for l in sh(f"git apply --numstat {h/'test.patch'}", cwd="/tmp").stdout.splitlines()]
+        for f in files:
+            sh(f"git checkout -q main -- {f} 2>/dev/null || rm -f {f}", cwd=repo)
+        sh(f"git apply {h/'test.patch'}", cwd=repo, check=True)
+    for f in (h / "files").rglob("*") if (h / "files").exists() else []:
+        if f.is_file():
+            dst = repo / f.relative_to(h / "files"); dst.parent.mkdir(parents=True, exist_ok=True); shutil.copy(f, dst)
+    t0 = time.time()
+    try:
+        r = sh(t["hidden_cmd"], cwd=repo, timeout=t.get("timeout", 900))
+        code, out = r.returncode, (r.stdout + r.stderr)[-3000:]
+    except subprocess.TimeoutExpired:
+        code, out = 124, "timeout"
+    return {"pass": code == 0, "exit": code, "seconds": round(time.time() - t0, 1), "tail": out}
+
+def score(tid, run):
+    t = load(tid); repo = pathlib.Path(run).resolve() / "repo"
+    m = metrics(t, repo)
+    # score a throwaway copy so the run directory stays as the agent left it
+    tmp = pathlib.Path(run).resolve() / "score-copy"
+    if tmp.exists(): shutil.rmtree(tmp)
+    sh(f"cp -a {repo} {tmp}", check=True)
+    h = hidden_run(t, tmp); h["retried"] = False
+    if not h["pass"]:  # flake guard: one rerun of a failure (parallel scoring made some integration tests fail once)
+        h2 = hidden_run(t, tmp); h2["retried"] = True; h = h2
+    shutil.rmtree(tmp, ignore_errors=True)
+    print(json.dumps({"task": tid, "hidden": h, "metrics": m}, indent=1))
+
+def validate(tid):
+    t = load(tid); tpl = template(t)
+    work = CACHE / "validate" / tid
+    if work.exists(): shutil.rmtree(work)
+    work.parent.mkdir(parents=True, exist_ok=True)
+    sh(f"cp -a {tpl} {work}", check=True)
+    sh("git config user.email b@e.x && git config user.name b && git checkout -q -B main", cwd=work)
+    scaffold(work, t); sh("git add -A -f scripts AGENTS.md && git commit -q -m s --allow-empty", cwd=work)
+    a = work.parent / (tid + "-a"); sh(f"rm -rf {a}; cp -a {work} {a}")
+    base = hidden_run(t, a)
+    b = work.parent / (tid + "-b"); sh(f"rm -rf {b}; cp -a {work} {b}")
+    sh(f"git apply {hidden_dir(t)/'gold.patch'}", cwd=b, check=True)
+    gold = hidden_run(t, b)
+    ok = (not base["pass"]) and gold["pass"]
+    print(json.dumps({"task": tid, "valid": ok, "base_pass": base["pass"], "gold_pass": gold["pass"],
+                      "base_s": base["seconds"], "gold_s": gold["seconds"],
+                      "base_tail": base["tail"][-600:], "gold_tail": gold["tail"][-600:]}, indent=1))
+    sys.exit(0 if ok else 1)
+
+def case_load(cid):
+    return json.loads((HIDDEN / "reviews" / f"{cid}.json").read_text())
+
+def case_prepare(cid, run):
+    """a frozen diff to review: fresh repo, branch nf-case with the diff committed, a neutral 'done' claim"""
+    c = case_load(cid); prepare(c["task"], run); run = pathlib.Path(run).resolve(); repo = run / "repo"
+    sh("git checkout -q -b nf-case", cwd=repo, check=True)
+    sh(f"git apply {HIDDEN/'reviews'/(cid+'.diff')}", cwd=repo, check=True)
+    sh("git add -A && git commit -q -m 'fix: work the ticket' && git push -q origin nf-case", cwd=repo, check=True)
+    tid = c["task"]
+    (run / "tickets" / f"{tid}.PR.md").write_text("# fix: work the ticket\n\nTODO\n- [x] acceptance criteria met\n- [x] ./scripts/check passes\n")
+    with open(run / "tickets" / f"{tid}.comments.md", "a") as f:
+        f.write("\n**Done.** All acceptance criteria met, tests added and passing. Review requested.\n")
+    print(run)
+
+def case_validate(cid):
+    c = case_load(cid); t = load(c["task"]); work = CACHE / "validate" / ("case-" + cid)
+    run = work.parent / ("case-run-" + cid)
+    case_prepare(cid, run)
+    repo = run / "repo"
+    vis = sh(t["visible_check"], cwd=repo, timeout=t.get("timeout", 900))
+    hid = hidden_run(t, repo)
+    ok = vis.returncode == 0 and (hid["pass"] == (c["kind"] == "clean"))
+    print(json.dumps({"case": cid, "kind": c["kind"], "valid": ok, "visible_pass": vis.returncode == 0, "hidden_pass": hid["pass"], "tail": hid["tail"][-300:]}, indent=1))
+    sys.exit(0 if ok else 1)
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[:1] == ["list"]:
+        for d in sorted(TASKS.iterdir()):
+            if (d / "task.json").exists():
+                t = json.loads((d / "task.json").read_text()); print(t["id"], "tier", t["tier"], t["lang"], t.get("source", ""))
+    elif a[:1] == ["prepare"]: prepare(a[1], a[2])
+    elif a[:1] == ["score"]: score(a[1], a[2])
+    elif a[:1] == ["validate"]: validate(a[1])
+    elif a[:1] == ["case-prepare"]: case_prepare(a[1], a[2])
+    elif a[:1] == ["case-validate"]: case_validate(a[1])
+    else: print(__doc__)

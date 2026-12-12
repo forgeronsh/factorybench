@@ -1,0 +1,14 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+__pycache__/
+dist/
+reports/
+node_modules/
+.moon/cache/
+.moon/docker/
+.wrangler/
+target/
+
+/hidden/

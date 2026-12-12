@@ -1,0 +1,42 @@
+name: run
+description: >-
+  Runs one of the project's scripts (scripts/<name>), folds its output in the log, and writes
+  the step's result, duration and, on failure, the end of its output to the job summary.
+inputs:
+  script:
+    description: The name of the script in scripts/ (lint, test, build).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Run scripts/${{ inputs.script }}
+      shell: bash
+      env:
+        SCRIPT: ${{ inputs.script }}
+      run: |
+        log="$RUNNER_TEMP/$SCRIPT.log"
+        start=$(date +%s)
+        echo "::group::scripts/$SCRIPT"
+        set +e
+        "./scripts/$SCRIPT" 2>&1 | tee "$log"
+        rc=${PIPESTATUS[0]}
+        set -e
+        echo "::endgroup::"
+        took=$(( $(date +%s) - start ))
+        if [ "$rc" -eq 0 ]; then
+          echo "### ✅ scripts/$SCRIPT passed in ${took}s" >> "$GITHUB_STEP_SUMMARY"
+        else
+          {
+            echo "### ❌ scripts/$SCRIPT failed in ${took}s (exit $rc)"
+            echo
+            echo '<details open><summary>End of the output</summary>'
+            echo
+            echo '```'
+            tail -n 60 "$log"
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error title=scripts/$SCRIPT::failed with exit code $rc"
+        fi
+        exit "$rc"

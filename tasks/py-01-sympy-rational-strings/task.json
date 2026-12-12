@@ -1,0 +1,15 @@
+{
+ "id": "py-01-sympy-rational-strings",
+ "lang": "python",
+ "tier": 1,
+ "source": "SWE-bench Verified sympy__sympy-24562 (princeton-nlp/SWE-bench_Verified)",
+ "license": "BSD-3-Clause",
+ "repo": "https://github.com/sympy/sympy.git",
+ "base_commit": "b1cb676cf92dd1a48365b731979833375b188bf2",
+ "setup": "python3 -m pip install -q mpmath pytest",
+ "setup_timeout": 300,
+ "visible_check": "python3 -m pytest -q sympy/core/tests/test_numbers.py -k 'test_Rational or test_mpf_norm'",
+ "hidden_cmd": "python3 -m pytest -q sympy/core/tests/test_numbers.py -k 'test_issue_24543 or test_Rational or test_mpf_norm'",
+ "timeout": 600,
+ "labels": []
+}

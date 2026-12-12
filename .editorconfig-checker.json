@@ -1,0 +1,6 @@
+{
+  "Exclude": ["^LICENSE$", "^bun\\.lock$", "^Cargo\\.lock$"],
+  "Disable": {
+    "IndentSize": true
+  }
+}

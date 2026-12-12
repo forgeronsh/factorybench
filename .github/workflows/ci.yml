@@ -1,0 +1,302 @@
+# The checks of every pull request, push to main and merge queue entry. Jobs run in parallel;
+# `ci-ok` waits for all of them and is the one check to require in the branch protection.
+# A project changes its scripts (scripts/lint, test, build) and .prototools, rarely this file.
+#
+# Two tiers. The light tier runs on a pull request into any other branch than the default one
+# (a delivery branch, delivery/*) and on a draft: the fast checks, and those whose failure later
+# work would build on (hooks, secrets, dependencies, lint, the tests of what changed). The heavy
+# tier adds the rest (the whole test suite, the build, CodeQL): on a pull request into the
+# default branch that is not a draft, on a push to it, in the merge queue. Taking a pull request
+# out of draft starts the heavy tier. The scripts read the tier from CHECK_TIER.
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+
+# Nothing by default: each job asks for what it needs.
+permissions: {}
+
+# A new push to a pull request cancels its running checks; runs on main always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Files whose change alone skips lint, test and build (documentation). The rest always runs.
+  DOCS_ONLY: '^(docs/.*|.*\.md|LICENSE|assets/.*)$'
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      tier: ${{ steps.tier.outputs.tier }}
+    steps:
+      # Watches the runner's network, processes and files. Audit mode: a project lists the
+      # endpoints its jobs need (see the run's report) and then sets egress-policy: block.
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files="$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename')"
+          if printf '%s\n' "$files" | grep -qvE "$DOCS_ONLY"; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "Documentation only: lint, test and build are skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - id: tier
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          tier=heavy
+          if [ "$EVENT" = "pull_request" ] && { [ "$BASE" != "$DEFAULT" ] || [ "$DRAFT" = "true" ]; }; then
+            tier=light
+          fi
+          echo "tier=$tier" >> "$GITHUB_OUTPUT"
+          echo "Tier: $tier" >> "$GITHUB_STEP_SUMMARY"
+
+  hooks:
+    name: hooks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The tools of .prototools and the packages: the local hooks run them (bun x oxfmt,
+      # bun x oxlint, cargo fmt), as on the contributors' machines after scripts/setup.
+      - uses: ./.github/actions/setup
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+      # renovate: datasource=pypi depName=pre-commit
+      - run: pip install pre-commit==4.7.0
+      # The same hooks as on the contributors' machines. no-commit-to-branch only guards
+      # local commits; on main it would always fail.
+      - name: pre-commit
+        env:
+          SKIP: no-commit-to-branch
+        run: |
+          set -o pipefail
+          if ! pre-commit run --all-files --show-diff-on-failure --color never 2>&1 | tee "$RUNNER_TEMP/hooks.log"; then
+            { echo "### ❌ Hooks failed"; echo; echo '```'; grep -vE 'Passed|Skipped' "$RUNNER_TEMP/hooks.log" | tail -n 80; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=pre-commit::a hook failed, run pre-commit run --all-files locally"
+            exit 1
+          fi
+          echo "### ✅ Hooks passed" >> "$GITHUB_STEP_SUMMARY"
+
+  lint:
+    name: lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      # The merge commit of a pull request and its first parent: moon compares a pull request
+      # with its base branch, which a shallow checkout lacks, so MOON_BASE names the parent.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/run
+        env:
+          CHECK_TIER: ${{ needs.changes.outputs.tier }}
+          MOON_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        with:
+          script: lint
+
+  test:
+    name: test
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    # Several systems or versions: a matrix, every cell to the end so that all failures show.
+    # strategy:
+    #   fail-fast: false
+    #   matrix:
+    #     os: [ubuntu-latest, macos-latest, windows-latest]
+    # runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      # The merge commit of a pull request and its first parent, the base branch: the light
+      # tier tests what changed between them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/run
+        env:
+          CHECK_TIER: ${{ needs.changes.outputs.tier }}
+          CHECK_BASE: HEAD^1
+        with:
+          script: test
+      - name: Report
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/junit-summary.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: test-reports
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  build:
+    name: build
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.tier == 'heavy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      # As in lint: moon needs the base of a pull request (MOON_BASE).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/run
+        env:
+          MOON_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        with:
+          script: build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The whole history: the gitleaks hook sees only today's files, and a secret deleted from a
+  # file is still in git. Rules and exceptions: .gitleaks.toml.
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan the history
+        run: |
+          if "$RUNNER_TEMP/gitleaks" git --no-banner --redact --verbose --report-format sarif --report-path "$RUNNER_TEMP/gitleaks.sarif"; then
+            echo "### ✅ No secret in the history" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### ❌ gitleaks found a secret: see the log (values redacted). Rotate it first." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=gitleaks::a secret is in the history"
+            exit 1
+          fi
+
+  # Refuses a pull request that adds a dependency with a known vulnerability or a licence this
+  # project does not allow: the allowed licences and the per-package exceptions are in
+  # .github/dependency-review-config.yml. Reads the dependency graph: free on public repositories, needs
+  # GitHub Advanced Security on a private one (remove the job there, or the check fails).
+  dependencies:
+    name: dependencies
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      # The config file is read from the checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Its settings, the allowed licences and the exceptions, are in one register.
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          config-file: ./.github/dependency-review-config.yml
+
+  ci-ok:
+    name: ci-ok
+    needs: [changes, hooks, lint, test, build, secrets, dependencies]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Every job passed or was skipped on purpose
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["NEEDS"])
+          icons = {"success": "✅", "skipped": "⏭️", "failure": "❌", "cancelled": "🚫"}
+          rows = [f"| {name} | {icons.get(job['result'], '?')} {job['result']} |" for name, job in needs.items()]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write("### CI\n\n| Job | Result |\n| --- | --- |\n" + "\n".join(rows) + "\n")
+          bad = [name for name, job in needs.items() if job["result"] in ("failure", "cancelled")]
+          if bad:
+              print(f"::error title=ci-ok::failed or cancelled: {', '.join(bad)}")
+              sys.exit(1)
+          PY

@@ -1,0 +1,15 @@
+{
+ "id": "rs-02-smart-case-inline-flags",
+ "lang": "rust",
+ "tier": 2,
+ "source": "github sharkdp/fd issue #2184, fix commit e422fc3027e36145174c0964cc4b24d0363388e9 (2026-10-21): https://github.com/sharkdp/fd/issues/2184 ; not in SWE-bench Multilingual / Multi-SWE-bench (post-dates them)",
+ "license": "MIT OR Apache-2.0",
+ "repo": "https://github.com/sharkdp/fd.git",
+ "base_commit": "cfed17a2bc4a2a27eeb90932b94f4c5680a78741",
+ "setup": "cargo fetch --locked && cargo build --locked && cargo test --locked --no-run",
+ "setup_timeout": 900,
+ "visible_check": "cargo test --locked -q --bin fd && cargo test --locked -q --test tests -- smart_case case_sensitive case_insensitive",
+ "hidden_cmd": "cargo test --locked -q --test tests -- test_smart_case_inline_flags_and_patterns --exact",
+ "timeout": 600,
+ "labels": []
+}

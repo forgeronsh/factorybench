@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+# Lint, format check and type check: CI runs it in the `lint` job, `scripts/check` locally.
+# CHECK_TIER=light leaves out what the heavy tier adds; unset or heavy, everything.
+set -eu
+cd "$(dirname "$0")/.."
+
+python3 -I -c "import ast,sys; [ast.parse(open(f).read(), f) for f in ('bench', 'report.py')]"
+for f in tasks/*/task.json; do python3 -I -m json.tool "$f" >/dev/null; done
+echo "lint: ok"

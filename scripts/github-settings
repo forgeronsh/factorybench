@@ -1,0 +1,56 @@
+#!/usr/bin/env sh
+# Sets the repository's description and protections on GitHub, once, by its owner (an admin),
+# with gh: the description answered to the template, squash merges only, secret scanning and
+# push protection, Dependabot alerts, private vulnerability reporting, read-only workflow
+# tokens, and the rulesets of main, of the delivery branches (delivery/*) and of the release
+# tags (ci-ok and conventional required).
+# Needs a public repository, or GitHub Pro or Team for a private one. Safe to run again,
+# except the rulesets: it skips a ruleset that exists.
+set -eu
+R="repos/forgeronsh/factorybench"
+
+gh api -X PATCH "$R" --silent --input - <<'JSON'
+{"description":"A benchmark of agent methods on real TypeScript and Rust tasks.",
+ "allow_squash_merge":true,"allow_merge_commit":false,"allow_rebase_merge":false,
+ "squash_merge_commit_title":"PR_TITLE","squash_merge_commit_message":"PR_BODY",
+ "delete_branch_on_merge":true,"allow_auto_merge":true,"allow_update_branch":true,
+ "security_and_analysis":{"secret_scanning":{"status":"enabled"},
+   "secret_scanning_push_protection":{"status":"enabled"}}}
+JSON
+# Dependabot alerts also turn on the dependency graph, which the dependency review reads.
+gh api -X PUT "$R/vulnerability-alerts" --silent
+gh api -X PUT "$R/automated-security-fixes" --silent
+gh api -X PUT "$R/private-vulnerability-reporting" --silent
+# Read-only workflow tokens; Actions neither open nor approve pull requests.
+gh api -X PUT "$R/actions/permissions/workflow" --silent \
+  -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false
+
+existing="$(gh api "$R/rulesets" --jq '.[].name')"
+# The default branch and the delivery branches (delivery/*, where a delivery is built before it
+# lands whole on the default branch) have the same rules.
+branch_ruleset() {
+  printf '%s\n' "$existing" | grep -qx "$1" && return 0
+  gh api -X POST "$R/rulesets" --silent --input - <<JSON
+{"name":"$1","target":"branch","enforcement":"active",
+ "conditions":{"ref_name":{"include":["$2"],"exclude":[]}},
+ "rules":[
+  {"type":"deletion"},{"type":"non_fast_forward"},{"type":"required_linear_history"},
+  {"type":"pull_request","parameters":{"required_approving_review_count":0,
+    "dismiss_stale_reviews_on_push":true,"require_code_owner_review":false,
+    "require_last_push_approval":false,"required_review_thread_resolution":true,
+    "allowed_merge_methods":["squash"]}},
+  {"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,
+    "required_status_checks":[{"context":"ci-ok","integration_id":15368},
+                              {"context":"conventional","integration_id":15368}]}}]}
+JSON
+}
+branch_ruleset main "~DEFAULT_BRANCH"
+branch_ruleset delivery "refs/heads/delivery/*"
+if ! printf '%s\n' "$existing" | grep -qx "release tags"; then
+  gh api -X POST "$R/rulesets" --silent --input - <<'JSON'
+{"name":"release tags","target":"tag","enforcement":"active",
+ "conditions":{"ref_name":{"include":["refs/tags/v*"],"exclude":[]}},
+ "rules":[{"type":"deletion"},{"type":"non_fast_forward"},{"type":"update"}]}
+JSON
+fi
+echo "github-settings: ok"
