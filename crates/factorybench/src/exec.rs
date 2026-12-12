@@ -84,6 +84,26 @@ async fn go(cfg: Config, mode: Mode, show: &ShowArgs) -> Result<ExitCode> {
             tokio::runtime::Handle::current().block_on(ui::json::run(rx));
             Ok(())
         }),
+        UiKind::Snapshot => tokio::task::spawn_blocking(move || {
+            let mut rx = rx;
+            let mut view = crate::events::RunView::default();
+            let mut half_shown = false;
+            let t0 = std::time::Instant::now();
+            while let Some(e) = rx.blocking_recv() {
+                view.now_ms = u64::try_from(t0.elapsed().as_millis()).unwrap_or(u64::MAX);
+                view.apply(&e);
+                if !half_shown && view.done() * 2 >= view.cells.len() && view.running() > 0 {
+                    half_shown = true;
+                    println!("{}", ui::tui::snapshot(&view, 130, 34, ui::tui::Tab::Cells));
+                }
+            }
+            println!("{}", ui::tui::snapshot(&view, 130, 34, ui::tui::Tab::Cells));
+            println!(
+                "{}",
+                ui::tui::snapshot(&view, 130, 34, ui::tui::Tab::Results)
+            );
+            Ok(())
+        }),
         UiKind::Quiet | UiKind::Auto => tokio::task::spawn_blocking(move || {
             let mut rx = rx;
             while rx.blocking_recv().is_some() {}
