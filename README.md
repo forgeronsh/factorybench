@@ -82,6 +82,10 @@ Why: success and reliability carry 45 % because a cheap and wrong method is usel
 
 The same tasks evaluate each role alone (`report.py roles runs.jsonl <dir>`): the coder on its result before review, the reviewer on frozen diffs (`bench case-prepare`, `bench case-validate`; detection 50, no false alarm 30, cost 20), the author on what its ticket lets a fixed coder do (hidden pass 50, coder tokens 30, ticket length 20). A mix is a cell (author, coder, reviewer); main effects come from cells that differ in one role only.
 
+## Choosing a model
+
+`modelscore.py` scores models per task type from measured runs (pass rate with interval, stability, cost per success, Pareto front). See [docs/model-score.md](docs/model-score.md).
+
 ## Tasks
 
 | Task | Language | Tier | License |

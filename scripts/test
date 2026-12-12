@@ -22,5 +22,6 @@ fi
 # Add the project's tests here (cargo nextest --profile ci, vitest --reporter=junit,
 # pytest --junitxml, go-junit-report…).
 ./bench list >/dev/null
+python3 -I ./modelscore.py results/model-sample/runs.jsonl >/dev/null
 python3 ./report.py >/dev/null 2>&1 || true
 echo "test: ok"
