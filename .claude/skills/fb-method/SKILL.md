@@ -1,11 +1,11 @@
 ---
 name: fb-method
-description: Write, change or check a factorybench method spec (methods/*.toml) so the bench can run a method (author, coder, reviewer, instruction files, model, budgets, review policy). Use when adding a method variant to compare, or when `fb validate` fails.
+description: Write, change or check a factorybench method spec (methods/*.toml) so the bench can run a method (author, coder, reviewer, instruction files, model, budgets, review policy). Use when adding a method variant to compare, or when `loopless bench validate` fails.
 ---
 
 # Describe a method for factorybench
 
-A method is one TOML file in `methods/`. `fb validate` checks it; `fb plan -m <name>` shows what a run would do; `fb prompt <name> <task> <role> --run-dir <dir>` prints exactly what an agent would get.
+A method is one TOML file in `methods/`. `loopless bench validate` checks it; `loopless bench plan -m <name>` shows what a run would do; `loopless bench prompt <name> <task> <role> --run-dir <dir>` prints exactly what an agent would get.
 
 ```toml
 name = "mine"                      # one word, also the name in reports
@@ -46,4 +46,4 @@ Rules for a fair comparison:
 - A variant of an existing method: copy its file, change one thing, give it a new `name`.
 - Keep the tools, the turn limit and the budget equal across methods unless the budget is what you test.
 
-Then: `fb validate <name>`, `fb plan -m raw -m <name> -t 'ts-01*' --runs 3`, a mock run (`fb run --agent mock ...`) to see the table, and only then a real one.
+Then: `loopless bench validate <name>`, `loopless bench plan -m raw -m <name> -t 'ts-01*' --runs 3`, a mock run (`loopless bench run --agent mock ...`) to see the table, and only then a real one.

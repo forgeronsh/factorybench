@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand, ValueEnum};
 use factorybench::loopless::backend::Files;
 use factorybench::loopless::harness::{Mode, RunOpts, run};
-use factorybench::loopless::{hooks, item, schema};
+use factorybench::loopless::{hooks, item, schema, summary};
 use serde_json::{Value, json};
 
 #[derive(Parser)]
@@ -70,6 +70,9 @@ struct RunArgs {
     close_on_pass: bool,
     #[arg(long)]
     clean_env: bool,
+    /// Print the session report as JSON instead of the short summary.
+    #[arg(long)]
+    json: bool,
     #[arg(last = true, required = true)]
     agent: Vec<String>,
 }
@@ -83,6 +86,14 @@ enum Cmd {
     /// Check an item and print its gate.
     #[command(name = "item-check")]
     ItemCheck { file: PathBuf },
+    /// The benchmark: run methods on tasks, score them, report. Reads the same session reports.
+    #[command(subcommand)]
+    Bench(Box<factorybench::cli::Command>),
+    /// Try it in seconds: four throwaway agents on a throwaway repo, no model, no login.
+    Demo {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
     /// Deliver the events of a finished run to a backend again (idempotent).
     Deliver {
         out: PathBuf,
@@ -93,9 +104,10 @@ enum Cmd {
     },
 }
 
-fn main() -> ExitCode {
-    match real_main() {
-        Ok(code) => ExitCode::from(code),
+#[tokio::main]
+async fn main() -> ExitCode {
+    match real_main().await {
+        Ok(code) => code,
         Err(e) => {
             eprintln!("loopless: {e:#}");
             ExitCode::from(2)
@@ -103,8 +115,31 @@ fn main() -> ExitCode {
     }
 }
 
-fn real_main() -> anyhow::Result<u8> {
+async fn bench(c: factorybench::cli::Command) -> anyhow::Result<ExitCode> {
+    use factorybench::cli::{self, Command};
+    use factorybench::exec;
+    let code = match c {
+        Command::Plan(args) => cli::plan(&args).map(|()| ExitCode::SUCCESS),
+        Command::Prompt(cmd) => cli::prompt(&cmd).map(|()| ExitCode::SUCCESS),
+        Command::Validate { methods } => cli::validate(&methods).map(|()| ExitCode::SUCCESS),
+        Command::Run(cmd) => exec::run(cmd).await,
+        Command::Resume(cmd) => exec::resume(cmd).await,
+        Command::Report(cmd) => exec::report_cmd(cmd),
+        Command::Sessions { run_dir, reviewer } => exec::sessions_cmd(&run_dir, &reviewer),
+        Command::Baseline { run_dir, json } => exec::baseline_cmd(&run_dir, json),
+        Command::Tasks { dir } => exec::tasks_cmd(&dir),
+        Command::Doctor(args) => exec::doctor(&args).await,
+    }?;
+    Ok(code)
+}
+
+async fn real_main() -> anyhow::Result<ExitCode> {
     match Cli::parse().cmd {
+        Cmd::Bench(c) => bench(*c).await,
+        Cmd::Demo { dir } => {
+            factorybench::loopless::demo::demo(dir)?;
+            Ok(ExitCode::SUCCESS)
+        }
         Cmd::Validate { file } => {
             let text = std::fs::read_to_string(&file)?;
             let docs: Vec<Value> = if file.extension().is_some_and(|e| e == "jsonl") {
@@ -125,18 +160,18 @@ fn real_main() -> anyhow::Result<u8> {
                     println!("invalid {kind}: {}", problems.join("; "));
                 }
             }
-            Ok(u8::from(bad > 0))
+            Ok(ExitCode::from(u8::from(bad > 0)))
         }
         Cmd::ItemCheck { file } => {
             let v: Value = serde_json::from_str(&std::fs::read_to_string(file)?)?;
             let problems = schema::schema_errors("item", &v)?;
             if !problems.is_empty() {
                 println!("invalid item: {}", problems.join("; "));
-                return Ok(1);
+                return Ok(ExitCode::from(1));
             }
             let g = item::gate(&v);
             println!("{g}");
-            Ok(u8::from(g["ready"] != true))
+            Ok(ExitCode::from(u8::from(g["ready"] != true)))
         }
         Cmd::Deliver {
             out,
@@ -149,7 +184,7 @@ fn real_main() -> anyhow::Result<u8> {
             let defs = hooks::load_hooks(&backend, close_on_pass, pass);
             let n = hooks::deliver(&out, &Files::new(&backend), &defs)?;
             println!("{}", json!({"delivered": n}));
-            Ok(0)
+            Ok(ExitCode::SUCCESS)
         }
         Cmd::Run(a) => {
             let RunArgs {
@@ -172,6 +207,7 @@ fn real_main() -> anyhow::Result<u8> {
                 blocked_exit,
                 close_on_pass,
                 clean_env,
+                json,
                 agent,
             } = *a;
             let stem = item
@@ -205,12 +241,22 @@ fn real_main() -> anyhow::Result<u8> {
                 clean_env,
             };
             let r = run(&o)?;
-            if r.code == 0 {
-                println!("{}", r.out.join("report.json").display());
+            if r.code == 0 && json {
+                println!("{}", serde_json::to_string_pretty(&r.report)?);
+            } else if r.code == 0 {
+                print!(
+                    "{}",
+                    summary::session(&r.report, &r.out, &summary::Style::stdout())
+                );
+            } else if r.code == 3 {
+                eprintln!(
+                    "loopless: the item is not ready (needs a criterion, a proof, a real intention): {}",
+                    r.report["gate"]
+                );
             } else {
-                eprintln!("{}", r.report);
+                eprintln!("loopless: {}", r.report);
             }
-            Ok(u8::try_from(r.code).unwrap_or(4))
+            Ok(ExitCode::from(u8::try_from(r.code).unwrap_or(4)))
         }
     }
 }

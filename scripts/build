@@ -7,5 +7,5 @@ cd "$(dirname "$0")/.."
 
 cargo build --workspace --release --locked
 mkdir -p dist
-cp target/release/fb dist/
+cp target/release/loopless dist/
 echo "build: ok"

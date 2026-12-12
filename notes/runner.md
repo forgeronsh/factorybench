@@ -1,6 +1,6 @@
-# The runner (`fb`): design and what it takes from other runners
+# The bench runner (`loopless bench`): design and what it takes from other runners
 
-`fb` is the autonomous form of the bench: it runs task x method x model x run cells in
+`loopless bench` is the autonomous form of the bench: it runs task x method x model x run cells in
 parallel, scores them with the harness, and writes the numbers `report.py` writes. The
 subagent form (`.claude/skills/fb-subagents`) reads the same method specs.
 
@@ -11,7 +11,7 @@ Read in December 2026 from the documentation of each tool, not from running them
 | Runner | What it does | What we kept |
 | --- | --- | --- |
 | [Terminal-Bench](https://github.com/laude-institute/terminal-bench) | `tb run` with `--n-concurrent`; tasks in Docker with a test script and an oracle solution; a dashboard to browse runs | concurrency as one number plus per-model limits; a task validated by a reference solution (our `bench validate`) |
-| [Inspect AI](https://inspect.aisi.org.uk/eval-logs.html) | one log per task; `max_samples` follows the model connection limit; `eval-retry` reuses the finished samples when ids are stable; `inspect view` follows a running eval | stable cell ids so a resume reuses finished cells; per-model concurrency; a viewer that updates while the run goes (the TUI and `fb report` on a running directory) |
+| [Inspect AI](https://inspect.aisi.org.uk/eval-logs.html) | one log per task; `max_samples` follows the model connection limit; `eval-retry` reuses the finished samples when ids are stable; `inspect view` follows a running eval | stable cell ids so a resume reuses finished cells; per-model concurrency; a viewer that updates while the run goes (the TUI and `loopless bench report` on a running directory) |
 | [SWE-bench harness](https://www.swebench.com/SWE-bench/guides/evaluation/) | `--max_workers`, `run_id`; one directory per instance with `report.json`; an instance with no report is an error; a run id caches the first result | one directory per cell with `result.json` written last (no file, not done); errors listed apart from fails |
 | [mini-swe-agent](https://mini-swe-agent.com/latest/usage/swebench/) | thread pool; `preds.json` plus one trajectory per instance; finished instances skipped unless `--redo-existing`; Ctrl-C cancels pending jobs | skip finished cells by default; a cell that was running when it stopped leaves no result, so it runs again |
 | [Aider benchmark](https://github.com/Aider-AI/aider/blob/main/benchmark/README.md) | `--threads`, `--num-tests`, `--keywords`; runs inside Docker because it executes unreviewed LLM code; a stats script that works on a run in progress | selection by keyword (our task globs); a smoke run on few tests; reports computable on a run in progress; the warning about running unreviewed code |

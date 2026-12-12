@@ -4,7 +4,7 @@
 workspace, observes from outside (clock, repository, check command, optional agent stream), and
 writes one session report (`loopless.session/0`, spec/session-report.md). The agent is never
 asked to report or to call anything. Schema of the request: `schema/run.schema.json`. Examples:
-`examples/valid/run-*.json`, `examples/invalid/run-*.json`. `fb` builds one run request per
+`examples/valid/run-*.json`, `examples/invalid/run-*.json`. `loopless bench` builds one run request per
 cell and reads the report back.
 
 ## Commands
@@ -87,7 +87,7 @@ files, or backend credentials.
 | 1 | `validate` or `item check`: not valid, or not ready. |
 | 2 | Usage error: bad flags, invalid request or item, unknown schema version (H11). No session. |
 | 3 | `require_ready` and the item is not ready. No session, no report. |
-| 4 | Infrastructure: the workspace could not be made, the agent could not start, the base is missing, or the extractor's claim is `infra` (A7). A report is written when the out directory allows it. A caller may retry (`fb` does). |
+| 4 | Infrastructure: the workspace could not be made, the agent could not start, the base is missing, or the extractor's claim is `infra` (A7). A report is written when the out directory allows it. A caller may retry (`loopless bench` does). |
 | 5 | Interrupted (SIGINT or SIGTERM to the harness). The agent is stopped; a report is written. |
 
 The agent's exit code is never the harness's exit code: it is `outcome.exit_code` in the report.
@@ -144,7 +144,7 @@ not present**: absent from the workspace during the session, named in nothing th
 receives, applied only after the agent is gone. They do not guarantee that the agent **cannot**
 find them. What the harness adds is detection after the fact (H14), and a record of the claim
 (H12). Prevention needs a boundary the agent cannot cross: a container without the overlay
-mounted, a separate OS user without read access, or a namespace. `fb` runs benchmarks with
+mounted, a separate OS user without read access, or a namespace. `loopless bench` runs benchmarks with
 `isolation: none` today and keeps the hidden pack outside the run directory (`bench prepare`
 refuses a run directory inside the repository); the same limit applies to it.
 
@@ -190,12 +190,12 @@ choice, not a fixed rule.
 
 ## Mapping from factorybench
 
-Per cell, `fb` writes the item (spec/item.md, Mapping), renders its method prompt to a file in
+Per cell, `loopless bench` writes the item (spec/item.md, Mapping), renders its method prompt to a file in
 the cell directory, and writes a run request: `run_id` = cell id, `workspace.mode: "shallow"`
 (the re-init of `bench prepare`), `agent.command` = the `claude -p` line of `agent/claude.rs`
 reading that prompt file, `agent.usage: "claude-stream-json"`, `check.command` = `hidden_cmd`,
 `check.overlay` = the task's hidden test patch or files, `limits` from the role. The method
-(roles, review rounds) stays in `fb`: a cell with a reviewer is several runs on one workspace,
+(roles, review rounds) stays in `loopless bench`: a cell with a reviewer is several runs on one workspace,
 which this version does not describe (Not proven).
 
 ## Not proven

@@ -1,6 +1,6 @@
 # Bench contract: `loopless.cell/0`
 
-What the bench `fb` consumes. A cell (task x method x model x run) is a list of session reports,
+What the bench `loopless bench` consumes. A cell (task x method x model x run) is a list of session reports,
 one per role session (author, coder, reviewer, fixer), plus what only the bench knows: the
 hidden-test verdict, its scope metrics, the reviewer verdicts. Schema:
 [`schema/cell.schema.json`](schema/cell.schema.json) (it embeds `loopless.session/0` by

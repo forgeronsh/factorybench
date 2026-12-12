@@ -18,7 +18,7 @@ An agent adapter is two things:
 
 ### Mapping from the `Agent` trait (`crates/factorybench/src/agent/mod.rs`)
 
-| `fb` | loopless |
+| `loopless bench` | loopless |
 | --- | --- |
 | `AgentRequest.prompt`, `system_append`, `model`, `max_turns`, `max_budget_usd`, tools, `permission_mode`, `effort`, `add_dirs` | Inside `agent.command` (for `claude`, the arguments `build_args` makes). The prompt is a file the command reads; the harness does not render it. |
 | `cwd` | The workspace, `LOOPLESS_WORKDIR`. |

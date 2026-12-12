@@ -1,7 +1,7 @@
 # NanoFactory V2 (proposal, forgeronsh/nanofactory PR 73, folder proposals/v2/). Not merged:
 # point V2_DIR at proposals/v2/plugin of a checkout of that branch, for example
 #   git -C ../nanofactory worktree add /tmp/nf-v2 origin/claude/project-thread-bv7qac
-#   V2_DIR=/tmp/nf-v2/proposals/v2/plugin fb run ...
+#   V2_DIR=/tmp/nf-v2/proposals/v2/plugin loopless bench run ...
 name = "v2"
 description = "NanoFactory V2 proposal: short coder method, structured reviewer, one message template per event."
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:loopless:run:0",
   "title": "loopless run request, version 0",
-  "description": "What the harness runs: one item, one agent command, one workspace, one optional closing check. The CLI flags of `loopless run` build the same object; `fb` writes one per cell. Never shown to the agent (H3). See spec/harness.md.",
+  "description": "What the harness runs: one item, one agent command, one workspace, one optional closing check. The CLI flags of `loopless run` build the same object; `loopless bench` writes one per cell. Never shown to the agent (H3). See spec/harness.md.",
   "type": "object",
   "additionalProperties": false,
   "required": [

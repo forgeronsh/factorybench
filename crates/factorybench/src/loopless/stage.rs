@@ -1,4 +1,4 @@
-//! A bench stage as a session report. `fb` runs agents in process, so it cannot watch the
+//! A bench stage as a session report. `loopless bench` runs agents in process, so it cannot watch the
 //! working tree while they run: the phases are coarse (no orient time, the whole session is
 //! `change` when the tree changed) and the report says so with the warning `phases_coarse`.
 //! Everything else is measured the way `loopless run` measures it.
@@ -93,7 +93,7 @@ pub fn session_report(i: &StageInput) -> Value {
         "schema": "loopless.session/0",
         "run": {"id": id, "started": rfc3339(started), "ended": rfc3339(ended), "duration_s": round3(seconds)},
         "item": {"id": i.task, "title": i.task, "digest": digest(i.req.prompt.as_bytes())},
-        "harness": {"name": "fb", "version": env!("CARGO_PKG_VERSION")},
+        "harness": {"name": "loopless bench", "version": env!("CARGO_PKG_VERSION")},
         "agent": {"name": i.agent_name, "model": i.req.model, "command_digest": digest(i.req.prompt.as_bytes()),
                   "adapter": "fb-agent/1"},
         "workspace": {"mode": "full", "prep_s": 0.0, "base_sha": i.base_sha, "commits_at_start": i.commits_at_start.max(1)},

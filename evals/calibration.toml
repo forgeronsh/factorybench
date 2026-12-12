@@ -1,0 +1,24 @@
+# Calibration constants: the raw method on the TypeScript tasks, 3 runs per cell, per model.
+# Rerun with a new model or agent and compare the two baseline.json files.
+#   loopless bench run -c evals/calibration.toml && loopless bench baseline runs/calibration
+name = "calibration"
+agent = "claude"
+tasks_dir = "../tasks"
+out = "../runs/calibration"
+
+[bench]
+program = "../bench"
+
+[select]
+tasks = ["ts-*"]
+methods = ["../methods/raw.toml"]
+models = ["sonnet", "opus"]    # add the model to calibrate
+runs = 3
+
+[concurrency]
+cells = 3
+per_model = { opus = 2 }
+
+[limits]
+budget_usd = 60.0              # stops starting cells at this cost; `loopless bench resume` goes on
+cell_timeout_secs = 3600
