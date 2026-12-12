@@ -5,5 +5,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-# Add the project's build here.
-echo "build: nothing to build yet"
+cargo build --workspace --release --locked
+mkdir -p dist
+cp target/release/fb dist/
+echo "build: ok"

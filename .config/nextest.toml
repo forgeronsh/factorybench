@@ -1,0 +1,7 @@
+# cargo-nextest: `scripts/test` runs the `ci` profile, whose JUnit report CI turns into the job
+# summary and annotations.
+[profile.ci]
+fail-fast = false
+
+[profile.ci.junit]
+path = "junit.xml"

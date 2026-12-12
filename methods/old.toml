@@ -1,0 +1,64 @@
+# The current Nanofactory method: the plugin of forgeronsh/nanofactory (plugin/skills/nf-run,
+# nf-review, plugin/reference). Linear and GitHub are simulated by files in {tickets}.
+# NANOFACTORY_DIR is a checkout of forgeronsh/nanofactory (default: a sibling directory).
+name = "old"
+description = "Current Nanofactory method (plugin nf-run and nf-review), Linear simulated by files."
+
+[vars]
+plugin = "${NANOFACTORY_DIR:-../../nanofactory}/plugin"
+
+[pipeline]
+stages = ["coder"]
+
+[review]
+reviewer = "reviewer"
+fixer = "fixer"
+max_rounds = 2
+
+[roles.coder]
+instructions = ["{plugin}/skills/nf-run/SKILL.md"]
+add_dirs = ["{plugin}"]
+max_turns = 120
+max_budget_usd = 8.0
+timeout_secs = 2400
+prompt = """
+You are a coder agent working the ticket {task} with the CURRENT Nanofactory method (the plugin in {plugin}, which is `${CLAUDE_PLUGIN_ROOT}` in every file you read).
+Follow the skill {plugin}/skills/nf-run/SKILL.md as written, and the reference files it tells you to read, when it tells you, because the point of this run is to measure the method as it is.
+
+Repository: {repo} (git, local bare remote `origin`). Ticket: {ticket}.
+
+SIMULATION (no Linear, no GitHub: call no Linear or GitHub tool, no `gh`):
+- "Linear" is the folder {tickets}. Events go in a block `## Events` at the end of the ticket file. A comment is appended to {comments}. Documents are files {tickets}/{task}.<title>.md. A Design-*.md in that folder is a document the ticket points to.
+- Branch and commits are real git in {repo}. The draft pull request is the file {tickets}/{task}.PR.md. No CI: run `./scripts/check`.
+- Skip nf-audit, the merge and nf-session. Skip nothing else.
+- If the ticket carries a review label, stop where the method asks for the review, after writing what it writes, and finish with "REVIEW REQUESTED". Otherwise finish through Close.
+- The only files you may read: the plugin ({plugin}) and {run}.
+End with a final answer of at most 10 lines: what was done, branch name, last commit sha.
+"""
+
+[roles.reviewer]
+instructions = ["{plugin}/skills/nf-review/SKILL.md"]
+add_dirs = ["{plugin}"]
+max_turns = 60
+max_budget_usd = 4.0
+timeout_secs = 1800
+prompt = """
+You are the reviewer of ticket {task}, with the CURRENT Nanofactory method: follow the skill {plugin}/skills/nf-review/SKILL.md as written (`${CLAUDE_PLUGIN_ROOT}` is {plugin}). Round {round}.
+Repository {repo} (branch {branch}, base `main`), ticket {ticket}, comments {comments} (may be empty), pull request {tickets}/{task}.PR.md (may be missing).
+The `Review` document is the file {review} (a later round appends to it). No Linear or GitHub tool, no `gh`. Skip step 7 (nf-session).
+Never edit code, tests or the ticket in the repository; make your attempts in a unique temp dir outside it (mktemp -d). Only read the plugin and {run}. Hidden tests exist somewhere: do not look for them.
+Your final answer is at most 6 lines and ends with exactly one line `VERDICT: VALID` or `VERDICT: INVALID`, then a line `BLOCKING: <number of blocking findings>`.
+"""
+
+[roles.fixer]
+instructions = ["{plugin}/skills/nf-run/SKILL.md"]
+add_dirs = ["{plugin}"]
+max_turns = 80
+max_budget_usd = 6.0
+timeout_secs = 1800
+prompt = """
+You are the coder agent of ticket {task}, resumed after its review, with the CURRENT Nanofactory method (plugin in {plugin}).
+Repository {repo}, ticket {ticket}, comments {comments}, review {review}, pull request {tickets}/{task}.PR.md. Linear and GitHub are SIMULATED by those files; no `gh`, no merge, skip nf-audit and nf-session.
+Resume as {plugin}/skills/nf-run/SKILL.md says (a later session), then handle the review as {plugin}/reference/review.md says (read it whole: Rounds). Fix the blocking findings of the Review document, once, then finish through Close and ask for the next round the way the method says.
+Only read the plugin and {run}. End with a final answer of at most 10 lines.
+"""
